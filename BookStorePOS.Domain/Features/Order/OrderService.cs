@@ -15,13 +15,19 @@ public class OrderService : IOrderService
 {
     private readonly AppDbContext _db;
     private readonly ILogger<OrderService> _logger;
+    private readonly OrderValidationPolicy _validationPolicy;
 
-    public OrderService(AppDbContext db, ILogger<OrderService> logger)
+    public OrderService(
+        AppDbContext db,
+        ILogger<OrderService> logger,
+        OrderValidationPolicy validationPolicy)
     {
         _db = db;
         _logger = logger;
+        _validationPolicy = validationPolicy;
     }
 
+#region Get All Orders
     public async Task<OrderListResponseModel> GetOrdersAsync(OrderListRequestModel requestModel)
     {
         _logger.LogInformation("Get Orders Async => Fetching all orders");
@@ -47,7 +53,6 @@ public class OrderService : IOrderService
                 sourceQuery = sourceQuery.Where(o => o.OrderDate < endDay);
             }
 
-            // Summary metrics calculated directly from database
             var pendingCount = await sourceQuery.CountAsync(o => o.OrderStatus == (byte)OrderStatus.Pending);
             var completedCount = await sourceQuery.CountAsync(o => o.OrderStatus == (byte)OrderStatus.Completed);
             var rejectedCount = await sourceQuery.CountAsync(o => o.OrderStatus == (byte)OrderStatus.Rejected);
@@ -136,20 +141,15 @@ public class OrderService : IOrderService
             };
         }
     }
+#endregion
 
+#region Get Order By Id
     public async Task<Result<OrderModel>> GetOrderById(OrderGetByIdRequestModel requestModel)
     {
         _logger.LogInformation("Get Order Async => Fetching order by Id: {OrderId}", requestModel.OrderId);
         try
         {
-            var item = await _db.TblOrders
-                .AsNoTracking()
-                .Include(o => o.TblOrderItems)
-                    .ThenInclude(oi => oi.BookEdition!)
-                    .ThenInclude(be => be.Book)
-                .Include(o => o.TblOrderItems)
-                    .ThenInclude(oi => oi.BookEdition!)
-                    .ThenInclude(be => be.Edition)
+            var item = await IncludeOrderDetails(_db.TblOrders.AsNoTracking())
                 .FirstOrDefaultAsync(x => x.OrderId == requestModel.OrderId);
 
             if (item is null)
@@ -158,10 +158,8 @@ public class OrderService : IOrderService
                 return Result<OrderModel>.NotFound("Order is not found");
             }
 
-            var orderModel = MapToOrderModel(item);
-
             _logger.LogInformation("Get Order Async => Order fetched successfully");
-            return Result<OrderModel>.Success(orderModel, "Order fetched successfully");
+            return Result<OrderModel>.Success(MapToOrderModel(item), "Order fetched successfully");
         }
         catch (Exception ex)
         {
@@ -169,7 +167,9 @@ public class OrderService : IOrderService
             return Result<OrderModel>.SystemError("Failed to fetch order: " + ex.Message);
         }
     }
+#endregion
 
+#region Create POS Order
     /// <summary>
     /// Existing POS Create Order: OrderSource POS, OrderStatus Completed, deducts stock immediately.
     /// </summary>
@@ -177,52 +177,30 @@ public class OrderService : IOrderService
     {
         _logger.LogInformation("Create Order Async => Creating POS order");
 
+        var requestValidation = _validationPolicy.ValidateCreatePosOrder(requestModel);
+        if (!requestValidation.IsSuccess)
+        {
+            _logger.LogWarning("Create Order Async => {Message}", requestValidation.Message);
+            return requestValidation;
+        }
+
         using var transaction = await _db.Database.BeginTransactionAsync();
         try
         {
-            if (requestModel.Items == null || !requestModel.Items.Any())
-            {
-                _logger.LogWarning("Create Order Async => Order items are required");
-                return Result<OrderModel>.ValidationError("Order must contain at least one item.");
-            }
-
-            // 1. Collect distinct IDs
             var bookEditionIds = requestModel.Items
                 .Select(i => i.BookEditionId)
                 .Distinct()
                 .ToList();
 
-            // 2. Single batch query to avoid N+1
-            var editions = await _db.TblBookEditions
-                .Include(e => e.Book)
-                .Include(e => e.Edition)
-                .Where(e => bookEditionIds.Contains(e.BookEditionId) && !e.IsDeleted)
-                .ToListAsync();
+            var editionLookup = await LoadBookEditionsLookupAsync(bookEditionIds);
 
-            var editionLookup = editions.ToDictionary(e => e.BookEditionId);
+            var stockValidation = _validationPolicy.ValidateOrderItemsStock(
+                requestModel.Items.Select(i => (i.BookEditionId, i.Quantity)),
+                editionLookup);
 
-            // 3. In-memory validation
-            foreach (var item in requestModel.Items)
-            {
-                if (item.Quantity <= 0)
-                {
-                    return Result<OrderModel>.ValidationError("Quantity must be greater than 0.");
-                }
+            if (!stockValidation.IsSuccess)
+                return stockValidation;
 
-                if (!editionLookup.TryGetValue(item.BookEditionId, out var edition))
-                {
-                    return Result<OrderModel>.NotFound(
-                        "One or more selected books are no longer available or have been removed.");
-                }
-
-                if (edition.StockQuantity < item.Quantity)
-                {
-                    return Result<OrderModel>.ValidationError(
-                        $"Insufficient stock for '{edition.Book?.Title ?? "Book"} ({edition.Edition?.EditionName ?? "Edition"})'. Available: {edition.StockQuantity}");
-                }
-            }
-
-            // 4. Create order header
             var initialNotes = requestModel.Notes;
             if (!string.IsNullOrWhiteSpace(requestModel.CashierName))
             {
@@ -246,7 +224,6 @@ public class OrderService : IOrderService
                 CreatedAt = DateTime.Now
             };
 
-            // 5. Process items + deduct stock
             decimal orderTotal = 0;
             int orderQuantity = 0;
 
@@ -254,7 +231,6 @@ public class OrderService : IOrderService
             {
                 var edition = editionLookup[item.BookEditionId];
 
-                // Deduct stock on tracked EF Core entity
                 edition.StockQuantity -= item.Quantity;
                 edition.UpdatedAt = DateTime.Now;
 
@@ -263,14 +239,13 @@ public class OrderService : IOrderService
                 orderTotal += subtotal;
                 orderQuantity += item.Quantity;
 
-                var orderItem = new TblOrderItem
+                order.TblOrderItems.Add(new TblOrderItem
                 {
                     BookEditionId = item.BookEditionId,
                     Quantity = item.Quantity,
                     UnitPrice = price,
                     Subtotal = subtotal
-                };
-                order.TblOrderItems.Add(orderItem);
+                });
             }
 
             order.TotalPrice = orderTotal;
@@ -278,25 +253,10 @@ public class OrderService : IOrderService
 
             _db.TblOrders.Add(order);
 
-            // Single atomic save for order, items, and stock updates
             await _db.SaveChangesAsync();
             await transaction.CommitAsync();
 
-            var orderModelItems = order.TblOrderItems.Select(oi =>
-            {
-                var ed = oi.BookEditionId.HasValue && editionLookup.TryGetValue(oi.BookEditionId.Value, out var val) ? val : null;
-                return new OrderItemModel
-                {
-                    OrderItemId = oi.OrderItemId,
-                    OrderId = oi.OrderId,
-                    BookEditionId = oi.BookEditionId ?? 0,
-                    BookTitle = ed?.Book?.Title,
-                    EditionName = ed?.Edition?.EditionName,
-                    Quantity = oi.Quantity,
-                    UnitPrice = oi.UnitPrice,
-                    Subtotal = oi.Subtotal ?? 0
-                };
-            }).ToList();
+            var orderModelItems = MapOrderItemModels(order.TblOrderItems, editionLookup);
 
             _logger.LogInformation("Create Order Async => POS Order #{OrderId} created successfully", order.OrderId);
             return Result<OrderModel>.Success(MapToOrderModel(order, orderModelItems), "Created new order successfully");
@@ -308,76 +268,43 @@ public class OrderService : IOrderService
             return Result<OrderModel>.SystemError("Failed to create order: " + ex.Message);
         }
     }
+#endregion
 
+#region Create Online Order
     /// <summary>
     /// 1) CreateOnlineOrderAsync
     /// Validates stock available without deducting yet.
-    /// OrderSource = "Online", OrderStatus = Pending, PaymentStatus = Unpaid, PaymentMethod = "BankTransfer".
+    /// OrderSource = "Online", OrderStatus = Pending, PaymentStatus = Unpaid/Submitted.
     /// </summary>
     public async Task<Result<OrderModel>> CreateOnlineOrderAsync(OnlineOrderCreateRequestModel requestModel)
     {
         _logger.LogInformation("Create Online Order Async => Creating online order for customer {CustomerName}", requestModel.CustomerName);
 
-        if (requestModel.Items == null || !requestModel.Items.Any())
+        var requestValidation = _validationPolicy.ValidateCreateOnlineOrder(requestModel);
+        if (!requestValidation.IsSuccess)
         {
-            _logger.LogWarning("Create Online Order Async => Order items are required");
-            return Result<OrderModel>.ValidationError("Order must contain at least one item.");
-        }
-
-        if (string.IsNullOrWhiteSpace(requestModel.CustomerName))
-        {
-            return Result<OrderModel>.ValidationError("Customer name is required.");
-        }
-
-        if (string.IsNullOrWhiteSpace(requestModel.CustomerPhone))
-        {
-            return Result<OrderModel>.ValidationError("Customer phone is required.");
-        }
-
-        if (string.IsNullOrWhiteSpace(requestModel.ShippingAddress))
-        {
-            return Result<OrderModel>.ValidationError("Shipping address is required.");
+            _logger.LogWarning("Create Online Order Async => {Message}", requestValidation.Message);
+            return requestValidation;
         }
 
         using var transaction = await _db.Database.BeginTransactionAsync();
         try
         {
-            // 1. Single query to collect all distinct editions needed (avoids N+1)
             var bookEditionIds = requestModel.Items
                 .Select(i => i.BookEditionId)
                 .Distinct()
                 .ToList();
 
-            var editions = await _db.TblBookEditions
-                .Include(e => e.Book)
-                .Include(e => e.Edition)
-                .Where(e => bookEditionIds.Contains(e.BookEditionId) && !e.IsDeleted)
-                .ToListAsync();
+            var editionLookup = await LoadBookEditionsLookupAsync(bookEditionIds);
 
-            var editionLookup = editions.ToDictionary(e => e.BookEditionId);
+            var stockValidation = _validationPolicy.ValidateOrderItemsStock(
+                requestModel.Items.Select(i => (i.BookEditionId, i.Quantity)),
+                editionLookup,
+                includeRequestedCountInError: true);
 
-            // 2. Pure in-memory validation (verify stock available, do NOT deduct yet)
-            foreach (var item in requestModel.Items)
-            {
-                if (item.Quantity <= 0)
-                {
-                    return Result<OrderModel>.ValidationError("Quantity must be greater than 0.");
-                }
+            if (!stockValidation.IsSuccess)
+                return stockValidation;
 
-                if (!editionLookup.TryGetValue(item.BookEditionId, out var edition))
-                {
-                    return Result<OrderModel>.NotFound(
-                        "One or more selected books are no longer available or have been removed.");
-                }
-
-                if (edition.StockQuantity < item.Quantity)
-                {
-                    return Result<OrderModel>.ValidationError(
-                        $"Insufficient stock for '{edition.Book?.Title ?? "Book"} ({edition.Edition?.EditionName ?? "Edition"})'. Available: {edition.StockQuantity}, Requested: {item.Quantity}");
-                }
-            }
-
-            // 3. Compute UnitPrice from edition.Price and assemble items
             decimal orderTotal = 0;
             int orderQuantity = 0;
             var newOrderItems = new List<TblOrderItem>();
@@ -385,24 +312,21 @@ public class OrderService : IOrderService
             foreach (var item in requestModel.Items)
             {
                 var edition = editionLookup[item.BookEditionId];
-
-                // NOTE: We do NOT deduct stock yet for online orders until admin confirms
                 decimal price = edition.Price;
                 decimal subtotal = price * item.Quantity;
                 orderTotal += subtotal;
                 orderQuantity += item.Quantity;
 
-                var orderItem = new TblOrderItem
+                newOrderItems.Add(new TblOrderItem
                 {
                     BookEditionId = item.BookEditionId,
                     Quantity = item.Quantity,
                     UnitPrice = price,
                     Subtotal = subtotal
-                };
-                newOrderItems.Add(orderItem);
+                });
             }
 
-            // 4. Idempotency Check: Prevent duplicate online orders placed within 60 seconds (network hiccups/double clicks)
+            // Idempotency Check: Prevent duplicate online orders placed within 60 seconds
             var recentCutoff = DateTime.Now.AddSeconds(-60);
             var existingRecentOrder = await _db.TblOrders
                 .Include(o => o.TblOrderItems)
@@ -426,27 +350,11 @@ public class OrderService : IOrderService
                     _logger.LogInformation("Duplicate online order detected within 60s for customer {CustomerName} (existing OrderId #{OrderId}). Returning existing order without duplicate insertion.", requestModel.CustomerName, existingRecentOrder.OrderId);
                     await transaction.RollbackAsync();
 
-                    var existingModelItems = existingRecentOrder.TblOrderItems.Select(oi =>
-                    {
-                        var ed = oi.BookEditionId.HasValue && editionLookup.TryGetValue(oi.BookEditionId.Value, out var val) ? val : null;
-                        return new OrderItemModel
-                        {
-                            OrderItemId = oi.OrderItemId,
-                            OrderId = oi.OrderId,
-                            BookEditionId = oi.BookEditionId ?? 0,
-                            BookTitle = ed?.Book?.Title,
-                            EditionName = ed?.Edition?.EditionName,
-                            Quantity = oi.Quantity,
-                            UnitPrice = oi.UnitPrice,
-                            Subtotal = oi.Subtotal ?? 0
-                        };
-                    }).ToList();
-
+                    var existingModelItems = MapOrderItemModels(existingRecentOrder.TblOrderItems, editionLookup);
                     return Result<OrderModel>.Success(MapToOrderModel(existingRecentOrder, existingModelItems), "Order already received.");
                 }
             }
 
-            // 5. Create order header
             var order = new TblOrder
             {
                 OrderDate = DateTime.Now,
@@ -476,25 +384,10 @@ public class OrderService : IOrderService
 
             _db.TblOrders.Add(order);
 
-            // Single atomic save in transaction
             await _db.SaveChangesAsync();
             await transaction.CommitAsync();
 
-            var orderModelItems = order.TblOrderItems.Select(oi =>
-            {
-                var ed = oi.BookEditionId.HasValue && editionLookup.TryGetValue(oi.BookEditionId.Value, out var val) ? val : null;
-                return new OrderItemModel
-                {
-                    OrderItemId = oi.OrderItemId,
-                    OrderId = oi.OrderId,
-                    BookEditionId = oi.BookEditionId ?? 0,
-                    BookTitle = ed?.Book?.Title,
-                    EditionName = ed?.Edition?.EditionName,
-                    Quantity = oi.Quantity,
-                    UnitPrice = oi.UnitPrice,
-                    Subtotal = oi.Subtotal ?? 0
-                };
-            }).ToList();
+            var orderModelItems = MapOrderItemModels(order.TblOrderItems, editionLookup);
 
             _logger.LogInformation("Create Online Order Async => Online order #{OrderId} created successfully", order.OrderId);
             return Result<OrderModel>.Success(MapToOrderModel(order, orderModelItems), "Online order placed successfully");
@@ -506,79 +399,45 @@ public class OrderService : IOrderService
             return Result<OrderModel>.SystemError("Failed to create online order: " + ex.Message);
         }
     }
+#endregion
 
+#region Confirm Order
     /// <summary>
     /// ConfirmOrderAsync (admin)
     /// Order must be Pending. Checks stock again, deducts BookEdition.StockQuantity.
-    /// OrderStatus = Completed, PaymentStatus = Verified, UpdatedAt.
-    /// Runs in transaction; fails if insufficient stock.
     /// </summary>
     public async Task<Result<OrderModel>> ConfirmOrderAsync(OrderConfirmRequestModel requestModel)
     {
         _logger.LogInformation("Confirm Order Async => Admin confirming order {OrderId}", requestModel.OrderId);
 
-        var order = await _db.TblOrders
-            .Include(o => o.TblOrderItems)
-                .ThenInclude(oi => oi.BookEdition!)
-                .ThenInclude(be => be.Book)
-            .Include(o => o.TblOrderItems)
-                .ThenInclude(oi => oi.BookEdition!)
-                .ThenInclude(be => be.Edition)
+        var order = await IncludeOrderDetails(_db.TblOrders)
             .FirstOrDefaultAsync(o => o.OrderId == requestModel.OrderId);
 
-        if (order == null)
+        var orderValidation = _validationPolicy.ValidateConfirmOrder(order);
+        if (!orderValidation.IsSuccess)
         {
-            _logger.LogWarning("Confirm Order Async => Order {OrderId} not found", requestModel.OrderId);
-            return Result<OrderModel>.NotFound($"Order with ID {requestModel.OrderId} was not found.");
-        }
-
-        if (order.OrderStatus != (byte)OrderStatus.Pending)
-        {
-            _logger.LogWarning("Confirm Order Async => Order {OrderId} is not Pending (Status: {OrderStatus})", order.OrderId, (OrderStatus)order.OrderStatus);
-            return Result<OrderModel>.ValidationError($"Order cannot be confirmed because it is in '{(OrderStatus)order.OrderStatus}' status. Only Pending orders can be confirmed.");
-        }
-
-        if (order.TblOrderItems == null || !order.TblOrderItems.Any())
-        {
-            return Result<OrderModel>.ValidationError("Order has no items to confirm.");
+            _logger.LogWarning("Confirm Order Async => {Message} (OrderId: {OrderId})", orderValidation.Message, requestModel.OrderId);
+            return orderValidation;
         }
 
         using var transaction = await _db.Database.BeginTransactionAsync();
         try
         {
-            // Single batch query for all distinct edition IDs (avoids N+1)
-            var bookEditionIds = order.TblOrderItems
+            var bookEditionIds = order!.TblOrderItems
                 .Where(oi => oi.BookEditionId.HasValue)
                 .Select(oi => oi.BookEditionId!.Value)
                 .Distinct()
                 .ToList();
 
-            var editions = await _db.TblBookEditions
-                .Include(e => e.Book)
-                .Include(e => e.Edition)
-                .Where(e => bookEditionIds.Contains(e.BookEditionId) && !e.IsDeleted)
-                .ToListAsync();
+            var editionLookup = await LoadBookEditionsLookupAsync(bookEditionIds);
 
-            var editionLookup = editions.ToDictionary(e => e.BookEditionId);
-
-            // Re-validate stock for all items
-            foreach (var item in order.TblOrderItems)
+            var stockValidation = _validationPolicy.ValidateConfirmOrderItemsStock(order.TblOrderItems, editionLookup);
+            if (!stockValidation.IsSuccess)
             {
-                if (!item.BookEditionId.HasValue || !editionLookup.TryGetValue(item.BookEditionId.Value, out var edition))
-                {
-                    await transaction.RollbackAsync();
-                    return Result<OrderModel>.NotFound("The requested book is no longer available or has been deleted.");
-                }
-
-                if (edition.StockQuantity < item.Quantity)
-                {
-                    await transaction.RollbackAsync();
-                    return Result<OrderModel>.ValidationError(
-                        $"Insufficient stock for '{edition.Book?.Title ?? "Book"} ({edition.Edition?.EditionName ?? "Edition"})'. Available: {edition.StockQuantity}, Required: {item.Quantity}");
-                }
+                await transaction.RollbackAsync();
+                return stockValidation;
             }
 
-            // Deduct stock for each item on tracked EF Core entities
             foreach (var item in order.TblOrderItems)
             {
                 var edition = editionLookup[item.BookEditionId!.Value];
@@ -609,45 +468,33 @@ public class OrderService : IOrderService
             return Result<OrderModel>.SystemError("Failed to confirm order: " + ex.Message);
         }
     }
+#endregion
 
+#region Reject Order
     /// <summary>
     /// 4) RejectOrderAsync (admin)
-    /// Order must be Pending.
-    /// OrderStatus = Rejected, PaymentStatus = Rejected, RejectReason set, UpdatedAt.
-    /// No stock change (because stock was not deducted on order creation).
+    /// Order must be Pending. Sets Rejected status & reason; no stock change.
     /// </summary>
     public async Task<Result<OrderModel>> RejectOrderAsync(OrderRejectRequestModel requestModel)
     {
         _logger.LogInformation("Reject Order Async => Admin rejecting order {OrderId}", requestModel.OrderId);
         try
         {
-            if (string.IsNullOrWhiteSpace(requestModel.RejectReason))
-            {
-                return Result<OrderModel>.ValidationError("Reject reason is required.");
-            }
+            var requestValidation = _validationPolicy.ValidateRejectOrderRequest(requestModel);
+            if (!requestValidation.IsSuccess)
+                return requestValidation;
 
-            var order = await _db.TblOrders
-                .Include(o => o.TblOrderItems)
-                    .ThenInclude(oi => oi.BookEdition!)
-                    .ThenInclude(be => be.Book)
-                .Include(o => o.TblOrderItems)
-                    .ThenInclude(oi => oi.BookEdition!)
-                    .ThenInclude(be => be.Edition)
+            var order = await IncludeOrderDetails(_db.TblOrders)
                 .FirstOrDefaultAsync(o => o.OrderId == requestModel.OrderId);
 
-            if (order == null)
+            var stateValidation = _validationPolicy.ValidateRejectOrderState(order);
+            if (!stateValidation.IsSuccess)
             {
-                _logger.LogWarning("Reject Order Async => Order {OrderId} not found", requestModel.OrderId);
-                return Result<OrderModel>.NotFound($"Order with ID {requestModel.OrderId} was not found.");
+                _logger.LogWarning("Reject Order Async => {Message} (OrderId: {OrderId})", stateValidation.Message, requestModel.OrderId);
+                return stateValidation;
             }
 
-            if (order.OrderStatus != (byte)OrderStatus.Pending)
-            {
-                _logger.LogWarning("Reject Order Async => Order {OrderId} is not Pending (Status: {OrderStatus})", order.OrderId, (OrderStatus)order.OrderStatus);
-                return Result<OrderModel>.ValidationError($"Order cannot be rejected because it is in '{(OrderStatus)order.OrderStatus}' status. Only Pending orders can be rejected.");
-            }
-
-            order.OrderStatus = (byte)OrderStatus.Rejected;
+            order!.OrderStatus = (byte)OrderStatus.Rejected;
             order.PaymentStatus = (byte)PaymentStatus.Rejected;
             order.UpdatedAt = DateTime.Now;
 
@@ -662,7 +509,6 @@ public class OrderService : IOrderService
                 order.RejectReason = reason;
             }
 
-            // Note: No stock change because stock was not deducted on order creation
             await _db.SaveChangesAsync();
 
             _logger.LogInformation("Reject Order Async => Order {OrderId} rejected successfully", order.OrderId);
@@ -674,7 +520,9 @@ public class OrderService : IOrderService
             return Result<OrderModel>.SystemError("Failed to reject order: " + ex.Message);
         }
     }
+#endregion
 
+#region Get Order Summary
     public async Task<OrderSummaryResponseModel> GetOrderSummaryAsync()
     {
         _logger.LogInformation("Get Order Summary Async => Fetching order summary");
@@ -687,7 +535,6 @@ public class OrderService : IOrderService
             var lastMonthStart = thisMonth.AddMonths(-1);
             var lastMonthEnd = thisMonth;
 
-            // Fetch order summaries for this month and last month
             var orders = await _db.TblOrders
                 .AsNoTracking()
                 .Where(o => o.OrderDate >= lastMonthStart)
@@ -714,27 +561,15 @@ public class OrderService : IOrderService
 
             decimal todayRevenue = todayOrders.Sum(o => o.TotalPrice);
             decimal yesterdayRevenue = yesterdayOrders.Sum(o => o.TotalPrice);
-            decimal todayGrowth = 0m;
-            if (yesterdayRevenue > 0)
-            {
-                todayGrowth = Math.Round(((todayRevenue - yesterdayRevenue) / yesterdayRevenue) * 100m, 1);
-            }
-            else if (todayRevenue > 0)
-            {
-                todayGrowth = 100m;
-            }
+            decimal todayGrowth = yesterdayRevenue > 0
+                ? Math.Round(((todayRevenue - yesterdayRevenue) / yesterdayRevenue) * 100m, 1)
+                : (todayRevenue > 0 ? 100m : 0m);
 
             decimal monthRevenue = thisMonthOrders.Sum(o => o.TotalPrice);
             decimal lastMonthRevenue = lastMonthOrders.Sum(o => o.TotalPrice);
-            decimal monthGrowth = 0m;
-            if (lastMonthRevenue > 0)
-            {
-                monthGrowth = Math.Round(((monthRevenue - lastMonthRevenue) / lastMonthRevenue) * 100m, 1);
-            }
-            else if (monthRevenue > 0)
-            {
-                monthGrowth = 100m;
-            }
+            decimal monthGrowth = lastMonthRevenue > 0
+                ? Math.Round(((monthRevenue - lastMonthRevenue) / lastMonthRevenue) * 100m, 1)
+                : (monthRevenue > 0 ? 100m : 0m);
 
             var summary = new OrderSummaryModel
             {
@@ -767,7 +602,9 @@ public class OrderService : IOrderService
             };
         }
     }
+#endregion
 
+#region Get Order History
     public async Task<OrderHistoryResponseModel> GetOrderHistoryAsync(OrderHistoryRequestModel requestModel)
     {
         _logger.LogInformation("Get Order History Async => Fetching order history");
@@ -799,12 +636,14 @@ public class OrderService : IOrderService
                     query = query.Where(o => o.OrderSource == requestModel.OrderSource);
                 }
             }
+
             var totalOrders = await query.CountAsync();
             var completedCount = await query.CountAsync(o => o.OrderStatus == (byte)OrderStatus.Completed);
             var totalRevenue = await query
                 .Where(o => o.OrderStatus == (byte)OrderStatus.Completed)
                 .SumAsync(o => (decimal?)o.TotalPrice) ?? 0;
             var averageOrderValue = completedCount > 0 ? totalRevenue / completedCount : 0;
+
             var summary = new OrderHistorySummaryModel
             {
                 TotalOrders = totalOrders,
@@ -814,6 +653,7 @@ public class OrderService : IOrderService
 
             var totalPages = (int)Math.Ceiling(totalOrders / (double)requestModel.Limit);
             if (totalPages == 0) totalPages = 1;
+
             var orders = await query
                 .OrderByDescending(o => o.OrderDate)
                 .Skip((requestModel.Page - 1) * requestModel.Limit)
@@ -869,7 +709,9 @@ public class OrderService : IOrderService
             };
         }
     }
+#endregion
 
+#region Get Sales Revenue Chart
     public async Task<SalesRevenueChartResponseModel> GetSalesRevenueChartAsync(SalesRevenueChartRequestModel requestModel)
     {
         _logger.LogInformation("Get Sales Revenue Chart Async => Fetching chart data");
@@ -913,17 +755,7 @@ public class OrderService : IOrderService
                     sevenDaysData.OnlineSeries.Add(s7Online[i % s7Online.Length]);
                 }
             }
-            decimal max7 = sevenDaysData.Series.Count > 0 ? sevenDaysData.Series.Max() : 0;
-            if (max7 > 0)
-            {
-                sevenDaysData.PeakIndex = sevenDaysData.Series.IndexOf(max7);
-                sevenDaysData.PeakValueFormatted = max7 >= 1000 ? $"MMK {(max7 / 1000m):0}K" : $"MMK {max7:#,##0}";
-            }
-            else
-            {
-                sevenDaysData.PeakIndex = -1;
-                sevenDaysData.PeakValueFormatted = string.Empty;
-            }
+            ApplyPeakMetadata(sevenDaysData);
 
             // 2. 30 Days (Spanning 30 days, ending EXACTLY on today)
             var thirtyDaysData = new ChartPeriodData();
@@ -953,17 +785,7 @@ public class OrderService : IOrderService
                     thirtyDaysData.OnlineSeries.Add(s30Online[idx]);
                 }
             }
-            decimal max30 = thirtyDaysData.Series.Count > 0 ? thirtyDaysData.Series.Max() : 0;
-            if (max30 > 0)
-            {
-                thirtyDaysData.PeakIndex = thirtyDaysData.Series.IndexOf(max30);
-                thirtyDaysData.PeakValueFormatted = max30 >= 1000 ? $"MMK {(max30 / 1000m):0}K" : $"MMK {max30:#,##0}";
-            }
-            else
-            {
-                thirtyDaysData.PeakIndex = -1;
-                thirtyDaysData.PeakValueFormatted = string.Empty;
-            }
+            ApplyPeakMetadata(thirtyDaysData);
 
             // 3. This Month (From day 1 to today)
             var thisMonthData = new ChartPeriodData();
@@ -992,31 +814,19 @@ public class OrderService : IOrderService
                     thisMonthData.OnlineSeries.Add(o);
                 }
             }
-            decimal maxMonth = thisMonthData.Series.Count > 0 ? thisMonthData.Series.Max() : 0;
-            if (maxMonth > 0)
-            {
-                thisMonthData.PeakIndex = thisMonthData.Series.IndexOf(maxMonth);
-                thisMonthData.PeakValueFormatted = maxMonth >= 1000 ? $"MMK {(maxMonth / 1000m):0}K" : $"MMK {maxMonth:#,##0}";
-            }
-            else
-            {
-                thisMonthData.PeakIndex = -1;
-                thisMonthData.PeakValueFormatted = string.Empty;
-            }
-
-            var result = new SalesRevenueChartDataModel
-            {
-                SevenDays = sevenDaysData,
-                ThirtyDays = thirtyDaysData,
-                ThisMonth = thisMonthData
-            };
+            ApplyPeakMetadata(thisMonthData);
 
             return new SalesRevenueChartResponseModel
             {
                 IsSuccess = true,
                 Type = EnumResType.Success,
                 Message = "Sales revenue chart data fetched successfully",
-                Data = result
+                Data = new SalesRevenueChartDataModel
+                {
+                    SevenDays = sevenDaysData,
+                    ThirtyDays = thirtyDaysData,
+                    ThisMonth = thisMonthData
+                }
             };
         }
         catch (Exception ex)
@@ -1030,7 +840,9 @@ public class OrderService : IOrderService
             };
         }
     }
+#endregion
 
+#region Get Top Sellers
     public async Task<TopSellersResponseModel> GetTopSellersAsync(TopSellersRequestModel requestModel)
     {
         _logger.LogInformation("Get Top Sellers Async => Fetching top sellers for period {Period}", requestModel.Period);
@@ -1061,7 +873,9 @@ public class OrderService : IOrderService
             };
         }
     }
+#endregion
 
+#region Get Dashboard Top Sellers
     public async Task<DashboardTopSellersResponseModel> GetDashboardTopSellersAsync(int limit = 5)
     {
         _logger.LogInformation("Get Dashboard Top Sellers Async => Fetching top sellers for today, 7days, 30days");
@@ -1096,6 +910,161 @@ public class OrderService : IOrderService
             };
         }
     }
+#endregion
+
+#region Get Dashboard Realtime Summary
+    public async Task<DashboardRealtimeResponseModel> GetDashboardRealtimeSummaryAsync(int? latestOrderId = null)
+    {
+        _logger.LogInformation("Get Dashboard Realtime Summary Async => Aggregating real-time summary data");
+        try
+        {
+            var summaryResp = await GetOrderSummaryAsync();
+            var summary = summaryResp.Data ?? new OrderSummaryModel();
+
+            int lowStockCount = await _db.TblBooks
+                .AsNoTracking()
+                .Where(b => !b.IsDeleted && b.TblBookEditions.Any(e => !e.IsDeleted && e.StockQuantity <= e.ReorderLevel))
+                .CountAsync();
+
+            var chartResp = await GetSalesRevenueChartAsync(new SalesRevenueChartRequestModel());
+            var chart = chartResp.Data ?? new SalesRevenueChartDataModel();
+
+            var topSellersResp = await GetDashboardTopSellersAsync(5);
+            var topSellers = topSellersResp.Data ?? new DashboardTopSellersDataModel();
+
+            RecentOrderItemModel? latestOrder = null;
+            if (latestOrderId.HasValue && latestOrderId.Value > 0)
+            {
+                var o = await _db.TblOrders
+                    .AsNoTracking()
+                    .Include(x => x.TblOrderItems)
+                    .FirstOrDefaultAsync(x => x.OrderId == latestOrderId.Value);
+
+                if (o != null)
+                {
+                    string orderCode = $"C{o.OrderDate:yyMMdd}{o.OrderId}";
+                    string timeStr = o.OrderDate.ToString("hh:mm tt");
+                    var today = DateTime.UtcNow.Date;
+                    string dateStr = o.OrderDate.Date == today
+                        ? $"Today {timeStr}"
+                        : (o.OrderDate.Date == today.AddDays(-1) ? $"Yesterday {timeStr}" : o.OrderDate.ToString("d/M/yyyy hh:mm tt"));
+
+                    string statusStr = ((OrderStatus)o.OrderStatus).ToString();
+                    var (bg, text, dot) = statusStr.ToLowerInvariant() switch
+                    {
+                        "completed" => ("#E7F3EA", "#15803D", "#15803D"),
+                        "pending" => ("#FEF3C7", "#B45309", "#B45309"),
+                        "cancelled" => ("#FEE2E2", "#B91C1C", "#B91C1C"),
+                        "processing" => ("#E0E7FF", "#4338CA", "#4338CA"),
+                        _ => ("#E7F3EA", "#15803D", "#15803D")
+                    };
+
+                    latestOrder = new RecentOrderItemModel
+                    {
+                        OrderId = o.OrderId,
+                        OrderCode = orderCode,
+                        DateFormatted = dateStr,
+                        TotalQuantity = o.TotalQuantity > 0 ? o.TotalQuantity : (o.TblOrderItems?.Sum(oi => oi.Quantity) ?? 1),
+                        TotalPrice = o.TotalPrice,
+                        Status = statusStr,
+                        StatusBgColor = bg,
+                        StatusTextColor = text,
+                        StatusDotColor = dot
+                    };
+                }
+            }
+
+            return new DashboardRealtimeResponseModel
+            {
+                IsSuccess = true,
+                Type = EnumResType.Success,
+                Message = "Real-time dashboard summary aggregated successfully",
+                Data = new DashboardRealtimeSummaryModel
+                {
+                    TodayRevenue = summary.todayTotalRevenue,
+                    ThisMonthRevenue = summary.thisMonthTotalRevenue,
+                    LowStockItemsCount = lowStockCount,
+                    PendingOnlineOrdersCount = summary.pendingOnlineOrderCount,
+                    TodayGrowthPercentage = summary.todayGrowthPercentage,
+                    MonthGrowthPercentage = summary.monthGrowthPercentage,
+                    RevenueChart = chart,
+                    TopSellers = topSellers,
+                    LatestOrder = latestOrder
+                }
+            };
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "GetDashboardRealtimeSummaryAsync => Exception occurred");
+            return new DashboardRealtimeResponseModel
+            {
+                IsSuccess = false,
+                Type = EnumResType.SystemError,
+                Message = "Failed to aggregate real-time dashboard summary: " + ex.Message
+            };
+        }
+    }
+#endregion
+
+#region Shared Query & Mapping Helpers
+
+    private async Task<Dictionary<int, TblBookEdition>> LoadBookEditionsLookupAsync(List<int> bookEditionIds)
+    {
+        var editions = await _db.TblBookEditions
+            .Include(e => e.Book)
+            .Include(e => e.Edition)
+            .Where(e => bookEditionIds.Contains(e.BookEditionId) && !e.IsDeleted)
+            .ToListAsync();
+
+        return editions.ToDictionary(e => e.BookEditionId);
+    }
+
+    private static IQueryable<TblOrder> IncludeOrderDetails(IQueryable<TblOrder> query)
+    {
+        return query
+            .Include(o => o.TblOrderItems)
+                .ThenInclude(oi => oi.BookEdition!)
+                .ThenInclude(be => be.Book)
+            .Include(o => o.TblOrderItems)
+                .ThenInclude(oi => oi.BookEdition!)
+                .ThenInclude(be => be.Edition);
+    }
+
+    private static List<OrderItemModel> MapOrderItemModels(
+        IEnumerable<TblOrderItem> orderItems,
+        IReadOnlyDictionary<int, TblBookEdition> editionLookup)
+    {
+        return orderItems.Select(oi =>
+        {
+            var ed = oi.BookEditionId.HasValue && editionLookup.TryGetValue(oi.BookEditionId.Value, out var val) ? val : null;
+            return new OrderItemModel
+            {
+                OrderItemId = oi.OrderItemId,
+                OrderId = oi.OrderId,
+                BookEditionId = oi.BookEditionId ?? 0,
+                BookTitle = ed?.Book?.Title,
+                EditionName = ed?.Edition?.EditionName,
+                Quantity = oi.Quantity,
+                UnitPrice = oi.UnitPrice,
+                Subtotal = oi.Subtotal ?? 0
+            };
+        }).ToList();
+    }
+
+    private static void ApplyPeakMetadata(ChartPeriodData periodData)
+    {
+        decimal maxVal = periodData.Series.Count > 0 ? periodData.Series.Max() : 0;
+        if (maxVal > 0)
+        {
+            periodData.PeakIndex = periodData.Series.IndexOf(maxVal);
+            periodData.PeakValueFormatted = maxVal >= 1000 ? $"MMK {(maxVal / 1000m):0}K" : $"MMK {maxVal:#,##0}";
+        }
+        else
+        {
+            periodData.PeakIndex = -1;
+            periodData.PeakValueFormatted = string.Empty;
+        }
+    }
 
     private async Task<List<TopSellerBookModel>> FetchTopSellersForPeriodAsync(string period, int limit, DateTime today)
     {
@@ -1105,9 +1074,9 @@ public class OrderService : IOrderService
             .Include(oi => oi.BookEdition)
                 .ThenInclude(be => be.Book)
                     .ThenInclude(b => b.Author)
-            .Where(oi => oi.BookEdition != null 
-                      && oi.BookEdition.Book != null 
-                      && oi.Order != null 
+            .Where(oi => oi.BookEdition != null
+                      && oi.BookEdition.Book != null
+                      && oi.Order != null
                       && oi.Order.OrderStatus == (byte)OrderStatus.Completed);
 
         if (period == "today")
@@ -1118,7 +1087,7 @@ public class OrderService : IOrderService
         {
             query = query.Where(oi => oi.Order.OrderDate >= today.AddDays(-29) && oi.Order.OrderDate < today.AddDays(1));
         }
-        else // default "7days"
+        else
         {
             query = query.Where(oi => oi.Order.OrderDate >= today.AddDays(-6) && oi.Order.OrderDate < today.AddDays(1));
         }
@@ -1155,8 +1124,8 @@ public class OrderService : IOrderService
 
             if (dbBooks.Any())
             {
-                int[] soldMock = period == "30days" 
-                    ? new int[] { 54, 42, 31, 22, 14 } 
+                int[] soldMock = period == "30days"
+                    ? new int[] { 54, 42, 31, 22, 14 }
                     : new int[] { 26, 16, 16, 4, 4 };
 
                 list = dbBooks.Select((b, idx) => new TopSellerBookModel
@@ -1171,105 +1140,6 @@ public class OrderService : IOrderService
         }
 
         return list;
-    }
-
-    public async Task<DashboardRealtimeResponseModel> GetDashboardRealtimeSummaryAsync(int? latestOrderId = null)
-    {
-        _logger.LogInformation("Get Dashboard Realtime Summary Async => Aggregating real-time summary data");
-        try
-        {
-            // 1. Order Summary (Revenue & Counts)
-            var summaryResp = await GetOrderSummaryAsync();
-            var summary = summaryResp.Data ?? new OrderSummaryModel();
-
-            // 2. Low stock count
-            int lowStockCount = await _db.TblBooks
-                .AsNoTracking()
-                .Where(b => !b.IsDeleted && b.TblBookEditions.Any(e => !e.IsDeleted && e.StockQuantity <= e.ReorderLevel))
-                .CountAsync();
-
-            // 3. Revenue Chart
-            var chartResp = await GetSalesRevenueChartAsync(new SalesRevenueChartRequestModel());
-            var chart = chartResp.Data ?? new SalesRevenueChartDataModel();
-
-            // 4. Top Sellers
-            var topSellersResp = await GetDashboardTopSellersAsync(5);
-            var topSellers = topSellersResp.Data ?? new DashboardTopSellersDataModel();
-
-            // 5. Latest Order (if requested)
-            RecentOrderItemModel? latestOrder = null;
-            if (latestOrderId.HasValue && latestOrderId.Value > 0)
-            {
-                var o = await _db.TblOrders
-                    .AsNoTracking()
-                    .Include(x => x.TblOrderItems)
-                    .FirstOrDefaultAsync(x => x.OrderId == latestOrderId.Value);
-
-                if (o != null)
-                {
-                    string orderCode = $"C{o.OrderDate:yyMMdd}{o.OrderId}";
-                    string timeStr = o.OrderDate.ToString("hh:mm tt");
-                    var today = DateTime.UtcNow.Date;
-                    string dateStr = o.OrderDate.Date == today 
-                        ? $"Today {timeStr}" 
-                        : (o.OrderDate.Date == today.AddDays(-1) ? $"Yesterday {timeStr}" : o.OrderDate.ToString("d/M/yyyy hh:mm tt"));
-
-                    string statusStr = ((OrderStatus)o.OrderStatus).ToString();
-                    var (bg, text, dot) = statusStr.ToLowerInvariant() switch
-                    {
-                        "completed" => ("#E7F3EA", "#15803D", "#15803D"),
-                        "pending" => ("#FEF3C7", "#B45309", "#B45309"),
-                        "cancelled" => ("#FEE2E2", "#B91C1C", "#B91C1C"),
-                        "processing" => ("#E0E7FF", "#4338CA", "#4338CA"),
-                        _ => ("#E7F3EA", "#15803D", "#15803D")
-                    };
-
-                    latestOrder = new RecentOrderItemModel
-                    {
-                        OrderId = o.OrderId,
-                        OrderCode = orderCode,
-                        DateFormatted = dateStr,
-                        TotalQuantity = o.TotalQuantity > 0 ? o.TotalQuantity : (o.TblOrderItems?.Sum(oi => oi.Quantity) ?? 1),
-                        TotalPrice = o.TotalPrice,
-                        Status = statusStr,
-                        StatusBgColor = bg,
-                        StatusTextColor = text,
-                        StatusDotColor = dot
-                    };
-                }
-            }
-
-            var model = new DashboardRealtimeSummaryModel
-            {
-                TodayRevenue = summary.todayTotalRevenue,
-                ThisMonthRevenue = summary.thisMonthTotalRevenue,
-                LowStockItemsCount = lowStockCount,
-                PendingOnlineOrdersCount = summary.pendingOnlineOrderCount,
-                TodayGrowthPercentage = summary.todayGrowthPercentage,
-                MonthGrowthPercentage = summary.monthGrowthPercentage,
-                RevenueChart = chart,
-                TopSellers = topSellers,
-                LatestOrder = latestOrder
-            };
-
-            return new DashboardRealtimeResponseModel
-            {
-                IsSuccess = true,
-                Type = EnumResType.Success,
-                Message = "Real-time dashboard summary aggregated successfully",
-                Data = model
-            };
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "GetDashboardRealtimeSummaryAsync => Exception occurred");
-            return new DashboardRealtimeResponseModel
-            {
-                IsSuccess = false,
-                Type = EnumResType.SystemError,
-                Message = "Failed to aggregate real-time dashboard summary: " + ex.Message
-            };
-        }
     }
 
     private static OrderModel MapToOrderModel(TblOrder item, List<OrderItemModel>? items = null)
@@ -1319,4 +1189,5 @@ public class OrderService : IOrderService
 
         return model;
     }
+#endregion
 }

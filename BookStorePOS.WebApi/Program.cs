@@ -91,7 +91,9 @@ builder.Services.AddAuthentication(options =>
 builder.Services.AddScoped<Microsoft.AspNetCore.Identity.IPasswordHasher<TblUser>, Microsoft.AspNetCore.Identity.PasswordHasher<TblUser>>();
 builder.Services.AddScoped<IRolePermissionService, RolePermissionService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddSingleton<BookValidationPolicy>();
 builder.Services.AddScoped<IBookService, BookService>();
+builder.Services.AddSingleton<OrderValidationPolicy>();
 builder.Services.AddScoped<IOrderService, OrderService>();
 builder.Services.AddScoped<IAuthorService, AuthorService>();
 builder.Services.AddScoped<IGenreService, GenreService>();
