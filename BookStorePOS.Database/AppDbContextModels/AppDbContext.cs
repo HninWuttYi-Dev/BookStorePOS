@@ -51,7 +51,7 @@ public partial class AppDbContext : DbContext
     {
         modelBuilder.Entity<TblAuthor>(entity =>
         {
-            entity.HasKey(e => e.AuthorId).HasName("PK__TblAutho__70DAFC346D92882E");
+            entity.HasKey(e => e.AuthorId);
 
             entity.ToTable("TblAuthor");
 
@@ -60,18 +60,25 @@ public partial class AppDbContext : DbContext
                 .HasFilter("([IsDeleted]=(0))");
 
             entity.Property(e => e.AuthorName).HasMaxLength(150);
-            entity.Property(e => e.CreateAt).HasDefaultValueSql("(getdate())", "DF_TblAuthor_CreatedAt");
+            entity.Property(e => e.CreateAt)
+                .HasDefaultValueSql("(getdate())", "DF_TblAuthor_CreatedAt")
+                .HasColumnType("datetime");
+            entity.Property(e => e.UpdatedAt).HasColumnType("datetime");
         });
 
         modelBuilder.Entity<TblBook>(entity =>
         {
-            entity.HasKey(e => e.BookId).HasName("PK__tmp_ms_x__3DE0C207D6DEDD12");
+            entity.HasKey(e => e.BookId);
 
             entity.ToTable("TblBook");
 
-            entity.Property(e => e.CreatedAt).HasDefaultValueSql("(getdate())");
+            entity.Property(e => e.CreatedAt)
+                .HasDefaultValueSql("(getdate())", "DF_TblBook_CreatedAt")
+                .HasColumnType("datetime");
             entity.Property(e => e.Title).HasMaxLength(255);
-            entity.Property(e => e.UpdatedAt).HasDefaultValueSql("(getdate())");
+            entity.Property(e => e.UpdatedAt)
+                .HasDefaultValueSql("(getdate())", "DF_TblBook_UpdatedAt")
+                .HasColumnType("datetime");
 
             entity.HasOne(d => d.Author).WithMany(p => p.TblBooks)
                 .HasForeignKey(d => d.AuthorId)
@@ -84,7 +91,7 @@ public partial class AppDbContext : DbContext
 
         modelBuilder.Entity<TblBookEdition>(entity =>
         {
-            entity.HasKey(e => e.BookEditionId).HasName("PK__tmp_ms_x__54819873A1D9433B");
+            entity.HasKey(e => e.BookEditionId);
 
             entity.ToTable("TblBookEdition");
 
@@ -93,13 +100,21 @@ public partial class AppDbContext : DbContext
                 .HasFilter("([IsDeleted]=(0) AND [ISBN] IS NOT NULL)");
 
             entity.Property(e => e.CoverImageUrl).HasMaxLength(500);
-            entity.Property(e => e.CreatedAt).HasDefaultValueSql("(getdate())");
+            entity.Property(e => e.CreatedAt)
+                .HasDefaultValueSql("(getdate())", "DF_TblBookEdition_CreatedAt")
+                .HasColumnType("datetime");
             entity.Property(e => e.Isbn)
                 .HasMaxLength(20)
                 .HasColumnName("ISBN");
             entity.Property(e => e.Price).HasColumnType("decimal(18, 2)");
-            entity.Property(e => e.PublishDate).HasDefaultValueSql("(getdate())");
-            entity.Property(e => e.ReorderLevel).HasDefaultValue(5);
+            entity.Property(e => e.PublishDate)
+                .HasDefaultValueSql("(getdate())", "DF_TblBookEdition_PublishDate")
+                .HasColumnType("datetime");
+            entity.Property(e => e.Publisher).HasMaxLength(200);
+            entity.Property(e => e.ReorderLevel).HasDefaultValue(5, "DF_TblBookEdition_ReorderLevel");
+            entity.Property(e => e.UpdatedAt)
+                .HasDefaultValueSql("(getdate())", "DF_TblBookEdition_UpdatedAt")
+                .HasColumnType("datetime");
 
             entity.HasOne(d => d.Book).WithMany(p => p.TblBookEditions)
                 .HasForeignKey(d => d.BookId)
@@ -114,7 +129,7 @@ public partial class AppDbContext : DbContext
 
         modelBuilder.Entity<TblEdition>(entity =>
         {
-            entity.HasKey(e => e.EditionId).HasName("PK__TblEditi__C7622363CFD08036");
+            entity.HasKey(e => e.EditionId);
 
             entity.ToTable("TblEdition");
 
@@ -122,13 +137,16 @@ public partial class AppDbContext : DbContext
                 .IsUnique()
                 .HasFilter("([IsDeleted]=(0))");
 
-            entity.Property(e => e.CreatedAt).HasDefaultValueSql("(getdate())");
+            entity.Property(e => e.CreatedAt)
+                .HasDefaultValueSql("(getdate())", "DF_TblEdition_CreatedAt")
+                .HasColumnType("datetime");
             entity.Property(e => e.EditionName).HasMaxLength(50);
+            entity.Property(e => e.UpdatedAt).HasColumnType("datetime");
         });
 
         modelBuilder.Entity<TblGenre>(entity =>
         {
-            entity.HasKey(e => e.GenreId).HasName("PK__TblGenre__0385057E26A78F5E");
+            entity.HasKey(e => e.GenreId);
 
             entity.ToTable("TblGenre");
 
@@ -136,13 +154,16 @@ public partial class AppDbContext : DbContext
                 .IsUnique()
                 .HasFilter("([IsDeleted]=(0))");
 
-            entity.Property(e => e.CreatedAt).HasDefaultValueSql("(getdate())", "DF_TblGenre_CreatedAt");
+            entity.Property(e => e.CreatedAt)
+                .HasDefaultValueSql("(getdate())", "DF_TblGenre_CreatedAt")
+                .HasColumnType("datetime");
             entity.Property(e => e.GenreName).HasMaxLength(50);
+            entity.Property(e => e.UpdatedAt).HasColumnType("datetime");
         });
 
         modelBuilder.Entity<TblOrder>(entity =>
         {
-            entity.HasKey(e => e.OrderId).HasName("PK__Orders__C3905BCFB21F22B1");
+            entity.HasKey(e => e.OrderId);
 
             entity.ToTable("TblOrder");
 
@@ -150,11 +171,15 @@ public partial class AppDbContext : DbContext
 
             entity.HasIndex(e => e.OrderStatus, "Idx_TblOrder_OrderStatus");
 
-            entity.Property(e => e.CreatedAt).HasDefaultValueSql("(getdate())", "DF_TblOrder_CreatedAt");
+            entity.Property(e => e.CreatedAt)
+                .HasDefaultValueSql("(getdate())", "DF_TblOrder_CreatedAt")
+                .HasColumnType("datetime");
             entity.Property(e => e.CustomerName).HasMaxLength(100);
             entity.Property(e => e.CustomerPhone).HasMaxLength(20);
             entity.Property(e => e.Notes).HasMaxLength(500);
-            entity.Property(e => e.OrderDate).HasDefaultValueSql("(getdate())");
+            entity.Property(e => e.OrderDate)
+                .HasDefaultValueSql("(getdate())", "DF_TblOrder_OrderDate")
+                .HasColumnType("datetime");
             entity.Property(e => e.OrderSource)
                 .HasMaxLength(20)
                 .HasDefaultValue("POS", "DF_TblOrder_OrderSource");
@@ -164,6 +189,7 @@ public partial class AppDbContext : DbContext
             entity.Property(e => e.RejectReason).HasMaxLength(500);
             entity.Property(e => e.ShippingAddress).HasMaxLength(500);
             entity.Property(e => e.TotalPrice).HasColumnType("decimal(10, 2)");
+            entity.Property(e => e.UpdatedAt).HasColumnType("datetime");
 
             entity.HasOne(d => d.Customer).WithMany(p => p.TblOrders)
                 .HasForeignKey(d => d.CustomerId)
@@ -172,14 +198,14 @@ public partial class AppDbContext : DbContext
 
         modelBuilder.Entity<TblOrderItem>(entity =>
         {
-            entity.HasKey(e => e.OrderItemId).HasName("PK__OrderIte__57ED0681C2F930B0");
+            entity.HasKey(e => e.OrderItemId);
 
             entity.ToTable("TblOrderItem");
 
             entity.HasIndex(e => e.BookEditionId, "IX_TblOrderItem_BookEditionId");
 
             entity.Property(e => e.Subtotal)
-                .HasComputedColumnSql("([Quantity]*[UnitPrice])", true)
+                .HasComputedColumnSql("(CONVERT([decimal](21,2),[Quantity]*[UnitPrice]))", true)
                 .HasColumnType("decimal(21, 2)");
             entity.Property(e => e.UnitPrice).HasColumnType("decimal(10, 2)");
 
@@ -189,16 +215,15 @@ public partial class AppDbContext : DbContext
 
             entity.HasOne(d => d.Order).WithMany(p => p.TblOrderItems)
                 .HasForeignKey(d => d.OrderId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK_OrderItems_Orders");
         });
 
         modelBuilder.Entity<TblPasswordReset>(entity =>
         {
-            entity.HasKey(e => e.PasswordResetId).HasName("PK__TblPassw__2CA0AE5C198C0108");
+            entity.HasKey(e => e.PasswordResetId);
 
             entity.ToTable("TblPasswordReset");
-
-            entity.HasIndex(e => e.PasswordResetId, "Idx_TblPasswordReset_PasswordResetId").IsUnique();
 
             entity.Property(e => e.CreatedAt).HasDefaultValueSql("(sysutcdatetime())", "DF_TblPasswordReset_CreatedAt");
             entity.Property(e => e.OtpCodeHash).HasMaxLength(255);
@@ -211,32 +236,32 @@ public partial class AppDbContext : DbContext
 
         modelBuilder.Entity<TblPaymentMethod>(entity =>
         {
-            entity.HasKey(e => e.PaymentMethodId).HasName("PK__TblPayme__DC31C1D35AD75F5F");
+            entity.HasKey(e => e.PaymentMethodId);
 
             entity.ToTable("TblPaymentMethod");
 
-            entity.HasIndex(e => e.PaymentCode, "UQ__TblPayme__106D3BA8E5F49514").IsUnique();
+            entity.HasIndex(e => e.PaymentCode, "UQ_TblPaymentMethod_PaymentCode").IsUnique();
 
             entity.Property(e => e.AccountName).HasMaxLength(100);
             entity.Property(e => e.AccountNumber).HasMaxLength(50);
             entity.Property(e => e.BadgeBg).HasMaxLength(30);
             entity.Property(e => e.BadgeCode).HasMaxLength(10);
             entity.Property(e => e.CreatedAt)
-                .HasDefaultValueSql("(getdate())")
+                .HasDefaultValueSql("(getdate())", "DF_TblPaymentMethod_CreatedAt")
                 .HasColumnType("datetime");
             entity.Property(e => e.Description).HasMaxLength(255);
-            entity.Property(e => e.IsActive).HasDefaultValue(true);
-            entity.Property(e => e.IsSlipRequired).HasDefaultValue(true);
+            entity.Property(e => e.IsActive).HasDefaultValue(true, "DF_TblPaymentMethod_IsActive");
+            entity.Property(e => e.IsSlipRequired).HasDefaultValue(true, "DF_TblPaymentMethod_IsSlipRequired");
             entity.Property(e => e.PaymentCode).HasMaxLength(50);
             entity.Property(e => e.PaymentName).HasMaxLength(100);
             entity.Property(e => e.UpdatedAt)
-                .HasDefaultValueSql("(getdate())")
+                .HasDefaultValueSql("(getdate())", "DF_TblPaymentMethod_UpdatedAt")
                 .HasColumnType("datetime");
         });
 
         modelBuilder.Entity<TblPermission>(entity =>
         {
-            entity.HasKey(e => e.PermissionId).HasName("PK__TblPermi__EFA6FB2F4B1BABFD");
+            entity.HasKey(e => e.PermissionId);
 
             entity.ToTable("TblPermission");
 
@@ -244,14 +269,17 @@ public partial class AppDbContext : DbContext
                 .IsUnique()
                 .HasFilter("([IsDeleted]=(0))");
 
-            entity.Property(e => e.CreateAt).HasDefaultValueSql("(getdate())");
+            entity.Property(e => e.CreateAt)
+                .HasDefaultValueSql("(getdate())", "DF_TblPermission_CreateAt")
+                .HasColumnType("datetime");
             entity.Property(e => e.Description).HasMaxLength(200);
             entity.Property(e => e.PermissionName).HasMaxLength(100);
+            entity.Property(e => e.UpdatedAt).HasColumnType("datetime");
         });
 
         modelBuilder.Entity<TblRefreshToken>(entity =>
         {
-            entity.HasKey(e => e.RefreshTokenId).HasName("PK__TblRefre__F5845E3937320B5F");
+            entity.HasKey(e => e.RefreshTokenId);
 
             entity.ToTable("TblRefreshToken");
 
@@ -259,7 +287,9 @@ public partial class AppDbContext : DbContext
 
             entity.HasIndex(e => e.UserId, "Idx_TblRefreshToken_UserId");
 
-            entity.Property(e => e.CreateAt).HasDefaultValueSql("(getdate())", "DF_TblRefreshToken_CreatedAt");
+            entity.Property(e => e.CreateAt)
+                .HasDefaultValueSql("(getdate())", "DF_TblRefreshToken_CreatedAt")
+                .HasColumnType("datetime");
             entity.Property(e => e.RevokeAt).HasColumnType("datetime");
             entity.Property(e => e.Token).HasMaxLength(512);
 
@@ -271,7 +301,7 @@ public partial class AppDbContext : DbContext
 
         modelBuilder.Entity<TblRole>(entity =>
         {
-            entity.HasKey(e => e.RoleId).HasName("PK__TblRole__8AFACE1AE37EAEC5");
+            entity.HasKey(e => e.RoleId);
 
             entity.ToTable("TblRole");
 
@@ -279,13 +309,16 @@ public partial class AppDbContext : DbContext
                 .IsUnique()
                 .HasFilter("([IsDeleted]=(0))");
 
-            entity.Property(e => e.CreateAt).HasDefaultValueSql("(getdate())");
+            entity.Property(e => e.CreateAt)
+                .HasDefaultValueSql("(getdate())", "DF_TblRole_CreateAt")
+                .HasColumnType("datetime");
             entity.Property(e => e.RoleName).HasMaxLength(50);
+            entity.Property(e => e.UpdatedAt).HasColumnType("datetime");
         });
 
         modelBuilder.Entity<TblRolePermission>(entity =>
         {
-            entity.HasKey(e => e.RolePermissionId).HasName("PK__TblRoleP__120F46BA3E796D41");
+            entity.HasKey(e => e.RolePermissionId);
 
             entity.ToTable("TblRolePermission");
 
@@ -304,11 +337,9 @@ public partial class AppDbContext : DbContext
 
         modelBuilder.Entity<TblUser>(entity =>
         {
-            entity.HasKey(e => e.UserId).HasName("PK__TblUser__1788CC4C06ADC7F1");
+            entity.HasKey(e => e.UserId);
 
             entity.ToTable("TblUser");
-
-            entity.HasIndex(e => e.UserId, "Idx_TblPasswordReset_TblUser");
 
             entity.HasIndex(e => e.Email, "Idx_TblUser_Email")
                 .IsUnique()
@@ -316,17 +347,20 @@ public partial class AppDbContext : DbContext
 
             entity.HasIndex(e => e.Phone, "Idx_TblUser_Phone")
                 .IsUnique()
-                .HasFilter("([isDeleted]=(0))");
+                .HasFilter("([IsDeleted]=(0))");
 
             entity.HasIndex(e => e.Username, "Idx_TblUser_Username")
                 .IsUnique()
                 .HasFilter("([IsDeleted]=(0))");
 
-            entity.Property(e => e.CreatedAt).HasDefaultValueSql("(getdate())", "DF_TblUser_CreatedAt");
+            entity.Property(e => e.CreatedAt)
+                .HasDefaultValueSql("(getdate())", "DF_TblUser_CreatedAt")
+                .HasColumnType("datetime");
             entity.Property(e => e.Email).HasMaxLength(100);
             entity.Property(e => e.FullName).HasMaxLength(100);
             entity.Property(e => e.PasswordHash).HasMaxLength(255);
             entity.Property(e => e.Phone).HasMaxLength(20);
+            entity.Property(e => e.UpdatedAt).HasColumnType("datetime");
             entity.Property(e => e.Username).HasMaxLength(20);
 
             entity.HasOne(d => d.Role).WithMany(p => p.TblUsers)

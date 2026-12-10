@@ -42,7 +42,7 @@ public class BookController : BaseController
         }
     }
 
-    [HttpGet("cursor")]
+    [HttpGet("feed")]
     [AllowAnonymous]
     public async Task<IActionResult> GetBooksCursorAsync([FromQuery] BookCursorRequestModel requestModel)
     {

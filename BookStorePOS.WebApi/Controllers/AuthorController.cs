@@ -38,7 +38,7 @@ public class AuthorController : BaseController
         }
     }
 
-    [HttpGet("cursor")]
+    [HttpGet("feed")]
     [AllowAnonymous]
     public async Task<IActionResult> GetAuthorsCursorAsync([FromQuery] AuthorCursorRequestModel requestModel)
     {

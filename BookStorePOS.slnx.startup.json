@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "mode": "multiple",
+  "single": "BookStorePOS.CustomerApp/BookStorePOS.CustomerApp.csproj",
+  "projects": [
+    {
+      "project": "BookStorePOS.CustomerApp/BookStorePOS.CustomerApp.csproj",
+      "action": "debug",
+      "framework": "net10.0",
+      "profile": "http",
+      "openBrowser": true
+    },
+    {
+      "project": "BookStorePOS.Database/BookStorePOS.Database.csproj",
+      "action": "none",
+      "framework": "net10.0",
+      "profile": "",
+      "openBrowser": false
+    },
+    {
+      "project": "BookStorePOS.Domain/BookStorePOS.Domain.csproj",
+      "action": "none",
+      "framework": "net10.0",
+      "profile": "",
+      "openBrowser": false
+    },
+    {
+      "project": "BookStorePOS.MvcApp/BookStorePOS.MvcApp.csproj",
+      "action": "debug",
+      "framework": "net10.0",
+      "profile": "http",
+      "openBrowser": true
+    },
+    {
+      "project": "BookStorePOS.WebApi/BookStorePOS.WebApi.csproj",
+      "action": "debug",
+      "framework": "net10.0",
+      "profile": "http",
+      "openBrowser": true
+    },
+    {
+      "project": "BookStorePos.WindowForm/BookStorePos.WindowForm.csproj",
+      "action": "none",
+      "framework": "net10.0-windows",
+      "profile": "",
+      "openBrowser": false
+    },
+    {
+      "project": "BookStorePOS.ConsoleApp/BookStorePOS.ConsoleApp.csproj",
+      "action": "none",
+      "framework": "net10.0",
+      "profile": "",
+      "openBrowser": false
+    },
+    {
+      "project": "BookStorePOS.Chart/BookStorePOS.Chart.csproj",
+      "action": "none",
+      "framework": "net10.0",
+      "profile": "",
+      "openBrowser": false
+    },
+    {
+      "project": "BookStorePOS.Shared/BookStorePOS.Shared.csproj",
+      "action": "none",
+      "framework": "net10.0",
+      "profile": "",
+      "openBrowser": false
+    }
+  ]
+}

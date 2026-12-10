@@ -39,7 +39,7 @@ public class GenreController : BaseController
         }
     }
 
-    [HttpGet("cursor")]
+    [HttpGet("feed")]
     [AllowAnonymous]
 
     public async Task<IActionResult> GetGenresCursorAsync([FromQuery] GenreCursorRequestModel requestModel)
