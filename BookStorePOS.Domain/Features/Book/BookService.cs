@@ -15,13 +15,16 @@ public class BookService : IBookService
 {
     private readonly AppDbContext _db;
     private readonly ILogger<BookService> _logger;
+    private readonly BookValidationPolicy _validationPolicy;
 
-    public BookService(AppDbContext db, ILogger<BookService> logger)
+    public BookService(AppDbContext db, ILogger<BookService> logger, BookValidationPolicy validationPolicy)
     {
         _db = db;
         _logger = logger;
+        _validationPolicy = validationPolicy;
     }
 
+#region Get All Books
     public async Task<BookListResponseModel> GetBooksAsync(BookListRequestModel requestModel)
     {
         _logger.LogInformation("Get Books Async => Fetching all books");
@@ -140,7 +143,9 @@ public class BookService : IBookService
             };
         }
     }
+#endregion
 
+#region Get Books Cursor
     public async Task<BookCursorResponseModel> GetBooksCursorAsync(BookCursorRequestModel requestModel)
     {
         _logger.LogInformation("Get Books Cursor Async => Cursor: {Cursor}, Limit: {Limit}", requestModel.Cursor, requestModel.Limit);
@@ -266,7 +271,9 @@ public class BookService : IBookService
             };
         }
     }
+#endregion
 
+#region Get Book By Id
     public async Task<Result<BookModel>> GetBookAsync(BookByIdRequestModel requestModel)
     {
         _logger.LogInformation("Get Book ById Async => Fetching book by Id");
@@ -328,56 +335,23 @@ public class BookService : IBookService
             return Result<BookModel>.SystemError("Failed to fetch book: " + ex.Message);
         }
     }
+#endregion
 
+#region Create Book
     public async Task<Result<BookModel>> CreateBookAsync(BookCreateRequestModel requestModel)
     {
         _logger.LogInformation("Create Book Async => Creating book");
 
-        // 1. Pure in-memory validation
-        if (string.IsNullOrWhiteSpace(requestModel.Title))
+        var validation = _validationPolicy.ValidateCreateBook(requestModel);
+        if (!validation.IsSuccess)
         {
-            _logger.LogWarning("Create Book Async => Title is required");
-            return Result<BookModel>.ValidationError("Title is required.");
-        }
-        if ((!requestModel.AuthorId.HasValue || requestModel.AuthorId.Value <= 0) && string.IsNullOrWhiteSpace(requestModel.Author))
-        {
-            _logger.LogWarning("Create Book Async => Author is required");
-            return Result<BookModel>.ValidationError("Author is required.");
-        }
-        if ((!requestModel.GenreId.HasValue || requestModel.GenreId.Value <= 0) && string.IsNullOrWhiteSpace(requestModel.Genre))
-        {
-            _logger.LogWarning("Create Book Async => Genre is required");
-            return Result<BookModel>.ValidationError("Genre is required.");
-        }
-        if (requestModel.Price <= 0)
-        {
-            _logger.LogWarning("Create Book Async => Price must be greater than 0");
-            return Result<BookModel>.ValidationError("Price must be greater than 0.");
-        }
-        if (requestModel.StockQuantity < 0)
-        {
-            _logger.LogWarning("Create Book Async => StockQuantity cannot be negative");
-            return Result<BookModel>.ValidationError("StockQuantity cannot be negative.");
-        }
-        if (requestModel.ReorderLevel < 0)
-        {
-            _logger.LogWarning("Create Book Async => ReorderLevel cannot be negative");
-            return Result<BookModel>.ValidationError("ReorderLevel cannot be negative.");
+            _logger.LogWarning("Create Book Async => Validation failed: {Message}", validation.Message);
+            return validation;
         }
 
-        if (requestModel.PublishDate.HasValue && requestModel.PublishDate.Value.Date > DateTime.Today)
-        {
-            _logger.LogWarning("Create Book Async => Publication Date cannot be in the future");
-            return Result<BookModel>.ValidationError("Publication Date cannot be in the future.");
-        }
-
-        // ISBN validation
+        // Database uniqueness check stays in BookService
         if (!string.IsNullOrWhiteSpace(requestModel.Isbn))
         {
-            var isbn = requestModel.Isbn.Replace("-", "").Replace(" ", "");
-            if (isbn.Length != 10 && isbn.Length != 13)
-                return Result<BookModel>.ValidationError("ISBN must be 10 or 13 digits.");
-
             bool isbnExists = await _db.TblBookEditions.AnyAsync(e => e.Isbn == requestModel.Isbn && !e.IsDeleted);
             if (isbnExists)
                 return Result<BookModel>.Conflict("A book edition with this ISBN already exists.");
@@ -523,12 +497,18 @@ public class BookService : IBookService
             return Result<BookModel>.SystemError("Failed to create book: " + (ex?.InnerException?.Message ?? ex?.Message));
         }
     }
+#endregion
 
+#region Update Book
     public async Task<Result<BookModel>> UpdateBookAsync(BookPatchRequestModel requestModel)
     {
         _logger.LogInformation("Update Book Async => Updating book");
         try
         {
+            var validation = _validationPolicy.ValidateUpdateBook(requestModel);
+            if (!validation.IsSuccess)
+                return validation;
+
             var item = await _db.TblBooks
                         .Include(b => b.Author)
                         .Include(b => b.Genre)
@@ -538,9 +518,6 @@ public class BookService : IBookService
                 _logger.LogWarning("Update Book Async => Book doesn't exist");
                 return Result<BookModel>.NotFound("Book doesn't exist");
             }
-
-            if (requestModel.Title != null && string.IsNullOrWhiteSpace(requestModel.Title))
-                return Result<BookModel>.ValidationError("Title cannot be empty.");
 
             // Handle Author
             string authorName = item.Author?.AuthorName ?? "";
@@ -648,42 +625,32 @@ public class BookService : IBookService
             return Result<BookModel>.SystemError("Failed to update book: " + ex.Message);
         }
     }
+#endregion
 
+#region Delete Book
     public async Task<Result<BookModel>> DeleteBookAsync(BookDeleteRequestModel requestModel)
     {
         _logger.LogInformation("Delete Book Async => Deleting book");
         try
         {
             var item = await _db.TblBooks.FirstOrDefaultAsync(x => x.BookId == requestModel.BookId);
-            if (item is null)
-                return Result<BookModel>.NotFound("Book is not found");
 
-            if (item.IsDeleted)
-                return Result<BookModel>.Conflict("Book is already deleted.");
-
-            // 1. Check if there are pending orders containing this book
-            var hasPendingOrders = await _db.TblOrderItems
+            var hasPendingOrders = item is not null && await _db.TblOrderItems
                 .AnyAsync(oi => oi.BookEdition != null &&
                                 oi.BookEdition.BookId == requestModel.BookId &&
                                 oi.Order.OrderStatus == (byte)OrderStatus.Pending);
 
-            if (hasPendingOrders)
-            {
-                _logger.LogWarning("Delete Book Async => Cannot delete book with pending orders (BookId: {BookId})", requestModel.BookId);
-                return Result<BookModel>.Conflict("Cannot delete book because there are pending customer orders containing this book. Please fulfill, complete, or cancel the pending orders first.");
-            }
-
-            // 2. Check if there is active stock remaining
-            var hasActiveStock = await _db.TblBookEditions
+            var hasActiveStock = item is not null && await _db.TblBookEditions
                 .AnyAsync(e => e.BookId == requestModel.BookId && !e.IsDeleted && e.StockQuantity > 0);
 
-            if (hasActiveStock)
+            var validation = _validationPolicy.ValidateDeleteBook(item, hasPendingOrders, hasActiveStock);
+            if (!validation.IsSuccess)
             {
-                _logger.LogWarning("Delete Book Async => Cannot delete book with remaining stock (BookId: {BookId})", requestModel.BookId);
-                return Result<BookModel>.Conflict("Cannot delete book because there is still available stock in inventory. Please adjust or write off remaining stock before deleting.");
+                _logger.LogWarning("Delete Book Async => Validation failed: {Message} (BookId: {BookId})", validation.Message, requestModel.BookId);
+                return validation;
             }
 
-            item.IsDeleted = true;
+            item!.IsDeleted = true;
             item.UpdatedAt = DateTime.Now;
             _db.Entry(item).State = EntityState.Modified;
 
@@ -707,7 +674,9 @@ public class BookService : IBookService
             return Result<BookModel>.SystemError("Failed to delete book: " + ex.Message);
         }
     }
+#endregion
 
+#region Get Low Stock Books
     public async Task<BookListResponseModel> GetLowStockBooksAsync()
     {
         _logger.LogInformation("Get Low Stock Books Async => Fetching low stock books");
@@ -778,10 +747,17 @@ public class BookService : IBookService
             };
         }
     }
+#endregion
 
+#region Create Book Edition
     public async Task<Result<BookEditionModel>> CreateBookEditionAsync(BookEditionCreateRequestModel requestModel)
     {
         _logger.LogInformation("Create Book Edition Async => Creating book edition for BookId {BookId}", requestModel.BookId);
+
+        var validation = _validationPolicy.ValidateCreateEdition(requestModel);
+        if (!validation.IsSuccess)
+            return validation;
+
         using var transaction = await _db.Database.BeginTransactionAsync();
         try
         {
@@ -789,19 +765,6 @@ public class BookService : IBookService
             if (book == null)
             {
                 return Result<BookEditionModel>.NotFound("Book not found.");
-            }
-
-            if (string.IsNullOrWhiteSpace(requestModel.EditionName))
-            {
-                return Result<BookEditionModel>.ValidationError("Edition Name is required.");
-            }
-            if (requestModel.Price <= 0)
-            {
-                return Result<BookEditionModel>.ValidationError("Price must be greater than 0.");
-            }
-            if (requestModel.StockQuantity < 0)
-            {
-                return Result<BookEditionModel>.ValidationError("StockQuantity cannot be negative.");
             }
 
             // Validate duplicate edition name for this book
@@ -817,10 +780,6 @@ public class BookService : IBookService
             // Handle ISBN
             if (!string.IsNullOrWhiteSpace(requestModel.Isbn))
             {
-                var isbn = requestModel.Isbn.Replace("-", "").Replace(" ", "");
-                if (isbn.Length != 10 && isbn.Length != 13)
-                    return Result<BookEditionModel>.ValidationError("ISBN must be 10 or 13 digits.");
-
                 bool isbnExists = await _db.TblBookEditions.AnyAsync(e => e.Isbn == requestModel.Isbn && !e.IsDeleted);
                 if (isbnExists)
                     return Result<BookEditionModel>.Conflict("A book edition with this ISBN already exists.");
@@ -891,10 +850,17 @@ public class BookService : IBookService
             return Result<BookEditionModel>.SystemError("Failed to create book edition: " + ex.Message);
         }
     }
+#endregion
 
+#region Update Book Edition
     public async Task<Result<BookEditionModel>> UpdateBookEditionAsync(BookEditionPatchRequestModel requestModel)
     {
         _logger.LogInformation("Update Book Edition Async => Updating book edition");
+
+        var validation = _validationPolicy.ValidateUpdateEdition(requestModel);
+        if (!validation.IsSuccess)
+            return validation;
+
         using var transaction = await _db.Database.BeginTransactionAsync();
         try
         {
@@ -907,22 +873,9 @@ public class BookService : IBookService
                 return Result<BookEditionModel>.NotFound("Book edition not found.");
             }
 
-            if (requestModel.Price <= 0)
-            {
-                return Result<BookEditionModel>.ValidationError("Price must be greater than 0.");
-            }
-            if (requestModel.StockQuantity < 0)
-            {
-                return Result<BookEditionModel>.ValidationError("StockQuantity cannot be negative.");
-            }
-
             // Handle ISBN uniqueness if changed
             if (!string.IsNullOrWhiteSpace(requestModel.Isbn) && requestModel.Isbn != bookEdition.Isbn)
             {
-                var isbn = requestModel.Isbn.Replace("-", "").Replace(" ", "");
-                if (isbn.Length != 10 && isbn.Length != 13)
-                    return Result<BookEditionModel>.ValidationError("ISBN must be 10 or 13 digits.");
-
                 bool isbnExists = await _db.TblBookEditions.AnyAsync(e => e.Isbn == requestModel.Isbn && e.BookEditionId != requestModel.BookEditionId && !e.IsDeleted);
                 if (isbnExists)
                     return Result<BookEditionModel>.Conflict("A book edition with this ISBN already exists.");
@@ -1023,42 +976,28 @@ public class BookService : IBookService
             return Result<BookEditionModel>.SystemError("Failed to update book edition: " + ex.Message);
         }
     }
+#endregion
 
+#region Delete Book Edition
     public async Task<Result<BookEditionModel>> DeleteBookEditionAsync(BookEditionDeleteRequestModel requestModel)
     {
         _logger.LogInformation("Delete Book Edition Async => Deleting book edition");
         try
         {
             var bookEdition = await _db.TblBookEditions.FirstOrDefaultAsync(x => x.BookEditionId == requestModel.BookEditionId);
-            if (bookEdition == null)
-            {
-                return Result<BookEditionModel>.NotFound("Book edition not found.");
-            }
 
-            if (bookEdition.IsDeleted)
-            {
-                return Result<BookEditionModel>.Conflict("Book edition is already deleted.");
-            }
-
-            // 1. Check if there are pending orders containing this book edition
-            var hasPendingOrders = await _db.TblOrderItems
+            var hasPendingOrders = bookEdition is not null && await _db.TblOrderItems
                 .AnyAsync(oi => oi.BookEditionId == requestModel.BookEditionId &&
                                 oi.Order.OrderStatus == (byte)OrderStatus.Pending);
 
-            if (hasPendingOrders)
+            var validation = _validationPolicy.ValidateDeleteEdition(bookEdition, hasPendingOrders);
+            if (!validation.IsSuccess)
             {
-                _logger.LogWarning("Delete Book Edition Async => Cannot delete edition with pending orders (BookEditionId: {BookEditionId})", requestModel.BookEditionId);
-                return Result<BookEditionModel>.Conflict("Cannot delete edition because there are pending customer orders containing this edition. Please fulfill or cancel the pending orders first.");
+                _logger.LogWarning("Delete Book Edition Async => Validation failed: {Message} (BookEditionId: {BookEditionId})", validation.Message, requestModel.BookEditionId);
+                return validation;
             }
 
-            // 2. Check if there is active stock remaining
-            if (bookEdition.StockQuantity > 0)
-            {
-                _logger.LogWarning("Delete Book Edition Async => Cannot delete edition with available stock (BookEditionId: {BookEditionId}, Stock: {StockQuantity})", requestModel.BookEditionId, bookEdition.StockQuantity);
-                return Result<BookEditionModel>.Conflict($"Cannot delete edition because there is still available stock ({bookEdition.StockQuantity} items) in inventory. Please adjust stock to 0 before deleting.");
-            }
-
-            bookEdition.IsDeleted = true;
+            bookEdition!.IsDeleted = true;
             bookEdition.UpdatedAt = DateTime.Now;
             _db.Entry(bookEdition).State = EntityState.Modified;
 
@@ -1073,7 +1012,9 @@ public class BookService : IBookService
             return Result<BookEditionModel>.SystemError("Failed to delete book edition: " + ex.Message);
         }
     }
+#endregion
 
+#region Get Trending Books
     public async Task<Result<List<BookModel>>> GetTrendingBooksAsync(int days = 7, int limit = 6)
     {
         try
@@ -1176,7 +1117,9 @@ public class BookService : IBookService
             return Result<List<BookModel>>.SystemError("Failed to fetch trending books: " + ex.Message);
         }
     }
+#endregion
 
+#region Get Bestseller Books
     public async Task<Result<List<BookModel>>> GetBestsellerBooksAsync(int days = 30, int limit = 8)
     {
         try
@@ -1315,4 +1258,5 @@ public class BookService : IBookService
             }).ToList()
         };
     }
+#endregion
 }
