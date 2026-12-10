@@ -40,6 +40,7 @@ public class AuthService : IAuthService
         _logger = logger;
     }
 
+#region Login
     public async Task<LoginResponseModel> LoginAsync(LoginRequestModel request)
     {
         string rawIdentifier = !string.IsNullOrWhiteSpace(request.Phone) ? request.Phone : (request.Username ?? string.Empty);
@@ -177,6 +178,9 @@ public class AuthService : IAuthService
         }
     }
 
+#endregion
+
+#region Register Customer
     public async Task<RegisterResponseModel> RegisterCustomerAsync(RegisterRequestModel request)
     {
         _logger.LogInformation("RegisterCustomerAsync => Attempting registration for username: {Username}", request.Username);
@@ -394,6 +398,9 @@ public class AuthService : IAuthService
         return new JwtSecurityTokenHandler().WriteToken(tokenDescriptor);
     }
 
+#endregion
+
+#region Refresh Token
     public async Task<RefreshTokenResponseModel> RefreshTokenAsync(RefreshTokenRequestModel request)
     {
         _logger.LogInformation("RefreshTokenAsync => Processing token refresh request.");
@@ -553,6 +560,9 @@ public class AuthService : IAuthService
         }
     }
 
+#endregion
+
+#region Logout
     public async Task<Result> LogoutAsync(string? refreshToken)
     {
         try
@@ -581,6 +591,9 @@ public class AuthService : IAuthService
         }
     }
 
+#endregion
+
+#region Forgot Password
     public async Task<ForgotPasswordResponseModel> ForgotPasswordAsync(ForgotPasswordRequestModel request)
     {
         _logger.LogInformation("ForgotPasswordAsync => Received forgot password request for phone: {Phone}", request.Phone);
@@ -683,6 +696,9 @@ public class AuthService : IAuthService
         }
     }
 
+#endregion
+
+#region Reset Password
     public async Task<ResetPasswordResponseModel> ResetPasswordAsync(ResetPasswordRequestModel request)
     {
         _logger.LogInformation("ResetPasswordAsync => Received reset password request for phone: {Phone}", request.Phone);
@@ -839,4 +855,5 @@ public class AuthService : IAuthService
             p = "09" + p;
         return p;
     }
+#endregion
 }

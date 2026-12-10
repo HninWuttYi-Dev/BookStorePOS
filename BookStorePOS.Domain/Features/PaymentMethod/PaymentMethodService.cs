@@ -21,6 +21,7 @@ public class PaymentMethodService : IPaymentMethodService
         _logger = logger;
     }
 
+#region Get All Payment Methods
     public async Task<PaymentMethodListResponseModel> GetPaymentMethodsAsync(PaymentMethodListRequestModel requestModel)
     {
         try
@@ -66,6 +67,9 @@ public class PaymentMethodService : IPaymentMethodService
         }
     }
 
+#endregion
+
+#region Get Active Payment Methods
     public async Task<PaymentMethodActiveListResponseModel> GetActivePaymentMethodsAsync(PaymentMethodActiveListRequestModel requestModel)
     {
         try
@@ -99,6 +103,9 @@ public class PaymentMethodService : IPaymentMethodService
         }
     }
 
+#endregion
+
+#region Get Payment Method By Id
     public async Task<PaymentMethodByIdResponseModel> GetPaymentMethodByIdAsync(PaymentMethodByIdRequestModel requestModel)
     {
         try
@@ -138,6 +145,9 @@ public class PaymentMethodService : IPaymentMethodService
         }
     }
 
+#endregion
+
+#region Update Payment Method
     public async Task<PaymentMethodPatchResponseModel> UpdatePaymentMethodAsync(PaymentMethodPatchRequestModel requestModel)
     {
         try
@@ -183,6 +193,9 @@ public class PaymentMethodService : IPaymentMethodService
         }
     }
 
+#endregion
+
+#region Toggle Payment Method Status
     public async Task<PaymentMethodToggleResponseModel> ToggleStatusAsync(PaymentMethodToggleRequestModel requestModel)
     {
         try
@@ -244,4 +257,5 @@ public class PaymentMethodService : IPaymentMethodService
             UpdatedAt = p.UpdatedAt
         };
     }
+#endregion
 }

@@ -21,6 +21,7 @@ public class GenreService : IGenreService
         _logger = logger;
     }
 
+#region Get All Genres
     public async Task<GenreListResponseModel> GetGenresAsync(GenreListRequestModel requestModel)
     {
         _logger.LogInformation("Get Genres Async => Fetching all genres");
@@ -28,7 +29,7 @@ public class GenreService : IGenreService
         {
             var query = _db.TblGenres
                     .AsNoTracking()
-                    .Where(g => !g.IsDeleted && g.TblBooks.Any(b => !b.IsDeleted));
+                    .Where(g => !g.IsDeleted);
 
             if (!string.IsNullOrWhiteSpace(requestModel.GenreName))
             {
@@ -109,6 +110,9 @@ public class GenreService : IGenreService
         }
     }
 
+#endregion
+
+#region Get Genres Cursor
     public async Task<GenreCursorResponseModel> GetGenresCursorAsync(GenreCursorRequestModel requestModel)
     {
         _logger.LogInformation("Get Genres Cursor Async => Cursor: {Cursor}, Limit: {Limit}", requestModel.Cursor, requestModel.Limit);
@@ -203,6 +207,9 @@ public class GenreService : IGenreService
         }
     }
 
+#endregion
+
+#region Get Genre By Id
     public async Task<Result<GenreModel>> GetGenreByIdAsync(GenreByIdRequestModel requestModel)
     {
         _logger.LogInformation("Get Genre ById Async => Fetching genre by Id");
@@ -233,6 +240,9 @@ public class GenreService : IGenreService
         }
     }
 
+#endregion
+
+#region Create Genre
     public async Task<Result<GenreModel>> CreateGenreAsync(GenreCreateRequestModel requestModel)
     {
         _logger.LogInformation("Create Genre Async => Creating genre");
@@ -276,6 +286,9 @@ public class GenreService : IGenreService
         }
     }
 
+#endregion
+
+#region Update Genre
     public async Task<Result<GenreModel>> UpdateGenreAsync(GenrePatchRequestModel requestModel)
     {
         _logger.LogInformation("Update Genre Async => Updating genre");
@@ -323,6 +336,9 @@ public class GenreService : IGenreService
         }
     }
 
+#endregion
+
+#region Delete Genre
     public async Task<Result<GenreModel>> DeleteGenreAsync(GenreDeleteRequestModel requestModel)
     {
         _logger.LogInformation("Delete Genre Async => Deleting genre");
@@ -371,4 +387,5 @@ public class GenreService : IGenreService
             return Result<GenreModel>.SystemError("Failed to delete genre: " + ex.Message);
         }
     }
+#endregion
 }

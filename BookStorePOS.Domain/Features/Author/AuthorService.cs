@@ -21,6 +21,7 @@ public class AuthorService : IAuthorService
         _logger = logger;
     }
 
+#region Get All Authors
     public async Task<AuthorListResponseModel> GetAuthorsAsync(AuthorListRequestModel requestModel)
     {
         _logger.LogInformation("Get Authors Async => Fetching all authors");
@@ -28,7 +29,7 @@ public class AuthorService : IAuthorService
         {
             var query = _db.TblAuthors
                     .AsNoTracking()
-                    .Where(a => !a.IsDeleted && a.TblBooks.Any(b => !b.IsDeleted));
+                    .Where(a => !a.IsDeleted);
 
             if (!string.IsNullOrWhiteSpace(requestModel.AuthorName))
             {
@@ -109,6 +110,9 @@ public class AuthorService : IAuthorService
         }
     }
 
+#endregion
+
+#region Get Authors Cursor
     public async Task<AuthorCursorResponseModel> GetAuthorsCursorAsync(AuthorCursorRequestModel requestModel)
     {
         _logger.LogInformation("Get Authors Cursor Async => Cursor: {Cursor}, Limit: {Limit}", requestModel.Cursor, requestModel.Limit);
@@ -203,6 +207,9 @@ public class AuthorService : IAuthorService
         }
     }
 
+#endregion
+
+#region Get Author By Id
     public async Task<Result<AuthorModel>> GetAuthorByIdAsync(AuthorByIdRequestModel requestModel)
     {
         _logger.LogInformation("Get Author ById Async => Fetching author by Id");
@@ -233,6 +240,9 @@ public class AuthorService : IAuthorService
         }
     }
 
+#endregion
+
+#region Create Author
     public async Task<Result<AuthorModel>> CreateAuthorAsync(AuthorCreateRequestModel requestModel)
     {
         _logger.LogInformation("Create Author Async => Creating author");
@@ -276,6 +286,9 @@ public class AuthorService : IAuthorService
         }
     }
 
+#endregion
+
+#region Update Author
     public async Task<Result<AuthorModel>> UpdateAuthorAsync(AuthorPatchRequestModel requestModel)
     {
         _logger.LogInformation("Update Author Async => Updating author");
@@ -323,6 +336,9 @@ public class AuthorService : IAuthorService
         }
     }
 
+#endregion
+
+#region Delete Author
     public async Task<Result<AuthorModel>> DeleteAuthorAsync(AuthorDeleteRequestModel requestModel)
     {
         _logger.LogInformation("Delete Author Async => Deleting author");
@@ -371,4 +387,5 @@ public class AuthorService : IAuthorService
             return Result<AuthorModel>.SystemError("Failed to delete author: " + ex.Message);
         }
     }
+#endregion
 }

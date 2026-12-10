@@ -28,6 +28,7 @@ public class RolePermissionService : IRolePermissionService
         .Include(r => r.TblRolePermissions)
         .ThenInclude(rp => rp.Permission);
 
+#region Get All Roles
     public async Task<RoleListResponseModel> GetRolesAsync(RoleListRequestModel? request = null)
     {
         _logger.LogInformation("GetRolesAsync => Fetching roles list");
@@ -91,6 +92,9 @@ public class RolePermissionService : IRolePermissionService
         }
     }
 
+#endregion
+
+#region Get Role By Id
     public async Task<Result<RoleModel>> GetRoleByIdAsync(int id)
     {
         _logger.LogInformation("GetRoleByIdAsync => Fetching role by id: {RoleId}", id);
@@ -114,6 +118,9 @@ public class RolePermissionService : IRolePermissionService
         }
     }
 
+#endregion
+
+#region Create Role
     public async Task<Result<RoleModel>> CreateRoleAsync(RoleCreateRequestModel request)
     {
         _logger.LogInformation("CreateRoleAsync => Creating role: {RoleName}", request.RoleName);
@@ -158,6 +165,9 @@ public class RolePermissionService : IRolePermissionService
         }
     }
 
+#endregion
+
+#region Update Role
     public async Task<Result<RoleModel>> UpdateRoleAsync(RoleUpdateRequestModel request)
     {
         _logger.LogInformation("UpdateRoleAsync => Updating role id: {RoleId}", request.RoleId);
@@ -209,6 +219,9 @@ public class RolePermissionService : IRolePermissionService
         }
     }
 
+#endregion
+
+#region Toggle Role Status
     public async Task<Result<RoleModel>> ToggleRoleStatusAsync(int id, bool isActive)
     {
         _logger.LogInformation("ToggleRoleStatusAsync => Toggling role {RoleId} to isActive: {IsActive}", id, isActive);
@@ -240,11 +253,17 @@ public class RolePermissionService : IRolePermissionService
         }
     }
 
+#endregion
+
+#region Delete Role
     public async Task<Result<RoleModel>> DeleteRoleAsync(int id)
     {
         return await ToggleRoleStatusAsync(id, false);
     }
 
+#endregion
+
+#region Get All Permissions
     public async Task<PermissionListResponseModel> GetPermissionsAsync(PermissionListRequestModel? request = null)
     {
         _logger.LogInformation("GetPermissionsAsync => Fetching permissions list");
@@ -302,6 +321,9 @@ public class RolePermissionService : IRolePermissionService
         }
     }
 
+#endregion
+
+#region Assign Permissions
     public async Task<Result<object?>> AssignPermissionsAsync(AssignRolePermissionsRequestModel request)
     {
         _logger.LogInformation("AssignPermissionsAsync => Assigning permissions to role id: {RoleId}", request.RoleId);
@@ -339,6 +361,9 @@ public class RolePermissionService : IRolePermissionService
         }
     }
 
+#endregion
+
+#region Get User Permissions
     public async Task<List<string>> GetUserPermissionsAsync(int userId)
     {
         return await (
@@ -457,4 +482,5 @@ public class RolePermissionService : IRolePermissionService
             .OrderBy(p => p.PermissionName)
             .ToList()
     };
+#endregion
 }

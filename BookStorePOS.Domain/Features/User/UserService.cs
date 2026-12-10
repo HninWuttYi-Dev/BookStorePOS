@@ -26,6 +26,7 @@ public class UserService : IUserService
         _logger = logger;
     }
 
+#region Create User
     public async Task<Result<UserModel>> CreateUserAsync(UserCreateRequestModel request)
     {
         _logger.LogInformation("Create User Async => Creating user");
@@ -166,6 +167,9 @@ public class UserService : IUserService
         }
     }
 
+#endregion
+
+#region Get All Users
     public async Task<UserListResponseModel> GetUsersAsync(UserListRequestModel requestModel)
     {
         _logger.LogInformation("Get Users Async => Fetching all users");
@@ -238,6 +242,9 @@ public class UserService : IUserService
         }
     }
 
+#endregion
+
+#region Get User By Id
     public async Task<Result<UserModel>> GetUserByIdAsync(int userId)
     {
         _logger.LogInformation("Get User Async => Fetching user by Id");
@@ -278,6 +285,9 @@ public class UserService : IUserService
         }
     }
 
+#endregion
+
+#region Update User
     public async Task<Result<UserModel>> UpdateUserAsync(UserUpdateRequestModel request)
     {
         _logger.LogInformation("Update User Async => Updating user");
@@ -413,6 +423,9 @@ public class UserService : IUserService
         }
     }
 
+#endregion
+
+#region Reset Password
     public async Task<Result<bool>> ResetPasswordAsync(int userId, string newPassword)
     {
         _logger.LogInformation("ResetPasswordAsync => Admin resetting password for UserId: {UserId}", userId);
@@ -461,6 +474,9 @@ public class UserService : IUserService
         }
     }
 
+#endregion
+
+#region Delete User
     public async Task<Result<UserModel>> DeleteUserAsync(int userId)
     {
         _logger.LogInformation("Delete User Async => Deleting user");
@@ -494,4 +510,5 @@ public class UserService : IUserService
             return Result<UserModel>.SystemError("An unexpected error occurred: " + ex.Message);
         }
     }
+#endregion
 }

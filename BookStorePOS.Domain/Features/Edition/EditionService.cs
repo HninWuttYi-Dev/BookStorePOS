@@ -21,6 +21,7 @@ public class EditionService : IEditionService
         _logger = logger;
     }
 
+#region Get All Editions
     public async Task<EditionListResponseModel> GetEditionsAsync(EditionListRequestModel requestModel)
     {
         _logger.LogInformation("Get Editions Async => Fetching all editions");
@@ -80,6 +81,9 @@ public class EditionService : IEditionService
         }
     }
 
+#endregion
+
+#region Get Edition By Id
     public async Task<Result<EditionModel>> GetEditionByIdAsync(EditionByIdRequestModel requestModel)
     {
         _logger.LogInformation("Get Edition ById Async => Fetching edition by Id");
@@ -110,6 +114,9 @@ public class EditionService : IEditionService
         }
     }
 
+#endregion
+
+#region Create Edition
     public async Task<Result<EditionModel>> CreateEditionAsync(EditionCreateRequestModel requestModel)
     {
         _logger.LogInformation("Create Edition Async => Creating edition");
@@ -153,6 +160,9 @@ public class EditionService : IEditionService
         }
     }
 
+#endregion
+
+#region Update Edition
     public async Task<Result<EditionModel>> UpdateEditionAsync(EditionPatchRequestModel requestModel)
     {
         _logger.LogInformation("Update Edition Async => Updating edition");
@@ -200,6 +210,9 @@ public class EditionService : IEditionService
         }
     }
 
+#endregion
+
+#region Delete Edition
     public async Task<Result<EditionModel>> DeleteEditionAsync(EditionDeleteRequestModel requestModel)
     {
         _logger.LogInformation("Delete Edition Async => Deleting edition");
@@ -248,4 +261,5 @@ public class EditionService : IEditionService
             return Result<EditionModel>.SystemError("Failed to delete edition: " + ex.Message);
         }
     }
+#endregion
 }
