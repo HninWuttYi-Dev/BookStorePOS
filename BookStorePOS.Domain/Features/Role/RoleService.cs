@@ -8,14 +8,14 @@ using BookStorePOS.Database.AppDbContextModels;
 using BookStorePOS.Shared.Models.Common;
 using BookStorePOS.Shared.Models.RolePermission;
 
-namespace BookStorePOS.Domain.Features.RolePermission;
+namespace BookStorePOS.Domain.Features.Role;
 
-public class RolePermissionService : IRolePermissionService
+public class RoleService : IRoleService
 {
     private readonly AppDbContext _db;
-    private readonly ILogger<RolePermissionService> _logger;
+    private readonly ILogger<RoleService> _logger;
 
-    public RolePermissionService(AppDbContext db, ILogger<RolePermissionService> logger)
+    public RoleService(AppDbContext db, ILogger<RoleService> logger)
     {
         _db = db;
         _logger = logger;
@@ -47,7 +47,8 @@ public class RolePermissionService : IRolePermissionService
                 };
             }
 
-            var query = RolesWithPermissions.AsNoTracking();
+            var query = RolesWithPermissions.AsNoTracking()
+                .Where(r => !r.IsDeleted);
 
             // Hide Customer system role from staff POS role management
             query = query.Where(r => r.RoleName.ToLower() != "customer");
@@ -91,7 +92,6 @@ public class RolePermissionService : IRolePermissionService
             };
         }
     }
-
 #endregion
 
 #region Get Role By Id
@@ -117,7 +117,6 @@ public class RolePermissionService : IRolePermissionService
             return Result<RoleModel>.SystemError($"Failed to retrieve role: {ex.Message}");
         }
     }
-
 #endregion
 
 #region Create Role
@@ -164,7 +163,6 @@ public class RolePermissionService : IRolePermissionService
             return Result<RoleModel>.SystemError($"Failed to create role: {ex.Message}");
         }
     }
-
 #endregion
 
 #region Update Role
@@ -218,16 +216,19 @@ public class RolePermissionService : IRolePermissionService
             return Result<RoleModel>.SystemError($"Failed to update role: {ex.Message}");
         }
     }
-
 #endregion
 
-#region Toggle Role Status
-    public async Task<Result<RoleModel>> ToggleRoleStatusAsync(int id, bool isActive)
+#region Delete Role
+    public async Task<Result<RoleModel>> DeleteRoleAsync(int id)
     {
-        _logger.LogInformation("ToggleRoleStatusAsync => Toggling role {RoleId} to isActive: {IsActive}", id, isActive);
+        _logger.LogInformation("DeleteRoleAsync => Deleting role {RoleId}", id);
         try
         {
-            var role = await _db.TblRoles.Include(r => r.TblRolePermissions).ThenInclude(rp => rp.Permission).FirstOrDefaultAsync(r => r.RoleId == id);
+            var role = await _db.TblRoles
+                .Include(r => r.TblRolePermissions)
+                .ThenInclude(rp => rp.Permission)
+                .FirstOrDefaultAsync(r => r.RoleId == id && !r.IsDeleted);
+
             if (role == null)
             {
                 return Result<RoleModel>.NotFound("Role not found.");
@@ -235,92 +236,28 @@ public class RolePermissionService : IRolePermissionService
 
             if (IsAdmin(role) || IsCustomer(role))
             {
-                return Result<RoleModel>.ValidationError($"The system {role.RoleName} role status cannot be modified.");
+                return Result<RoleModel>.ValidationError($"The system {role.RoleName} role cannot be deleted.");
             }
 
-            role.IsDeleted = !isActive;
+            bool isAssignedToActiveUsers = await _db.TblUsers.AnyAsync(u => u.RoleId == id && !u.IsDeleted);
+            if (isAssignedToActiveUsers)
+            {
+                return Result<RoleModel>.Conflict($"Cannot delete role '{role.RoleName}' because it is currently assigned to one or more active staff members.");
+            }
+
+            role.IsDeleted = true;
             role.UpdatedAt = DateTime.Now;
 
             await _db.SaveChangesAsync();
 
-            var message = isActive ? $"Role '{role.RoleName}' activated successfully." : $"Role '{role.RoleName}' deactivated successfully.";
-            return Result<RoleModel>.Success(Map(role), message);
+            return Result<RoleModel>.Success(Map(role), $"Role '{role.RoleName}' deleted successfully.");
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "ToggleRoleStatusAsync => Error toggling role status for {RoleId}", id);
-            return Result<RoleModel>.SystemError($"Failed to update role status: {ex.Message}");
+            _logger.LogError(ex, "DeleteRoleAsync => Error deleting role {RoleId}", id);
+            return Result<RoleModel>.SystemError($"Failed to delete role: {ex.Message}");
         }
     }
-
-#endregion
-
-#region Delete Role
-    public async Task<Result<RoleModel>> DeleteRoleAsync(int id)
-    {
-        return await ToggleRoleStatusAsync(id, false);
-    }
-
-#endregion
-
-#region Get All Permissions
-    public async Task<PermissionListResponseModel> GetPermissionsAsync(PermissionListRequestModel? request = null)
-    {
-        _logger.LogInformation("GetPermissionsAsync => Fetching permissions list");
-        try
-        {
-            var pageNumber = request?.PageNumber ?? 1;
-            var pageSize = (request != null && request.PageSize > 0) ? request.PageSize : 100;
-
-            if (pageNumber < 1 || pageSize < 1 || ((long)pageNumber - 1) * pageSize > int.MaxValue)
-            {
-                return new PermissionListResponseModel
-                {
-                    IsSuccess = false,
-                    Type = EnumResType.ValidationError,
-                    Message = "Page number and page size must be positive and within the supported range."
-                };
-            }
-
-            var query = _db.TblPermissions.AsNoTracking().Where(p => !p.IsDeleted);
-            var totalCount = await query.CountAsync();
-
-            var permissions = await query
-                .OrderBy(p => p.PermissionName)
-                .ThenBy(p => p.PermissionId)
-                .Skip((pageNumber - 1) * pageSize)
-                .Take(pageSize)
-                .Select(p => new PermissionModel
-                {
-                    PermissionId = p.PermissionId,
-                    PermissionName = p.PermissionName,
-                    Description = p.Description
-                })
-                .ToListAsync();
-
-            return new PermissionListResponseModel
-            {
-                IsSuccess = true,
-                Type = EnumResType.Success,
-                Message = "Permissions retrieved successfully.",
-                Data = permissions,
-                TotalCount = totalCount,
-                PageNumber = pageNumber,
-                PageSize = pageSize
-            };
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "GetPermissionsAsync => Error fetching permissions");
-            return new PermissionListResponseModel
-            {
-                IsSuccess = false,
-                Type = EnumResType.SystemError,
-                Message = $"Failed to retrieve permissions: {ex.Message}"
-            };
-        }
-    }
-
 #endregion
 
 #region Assign Permissions
@@ -360,7 +297,6 @@ public class RolePermissionService : IRolePermissionService
             return Result<object?>.SystemError($"Failed to assign permissions: {ex.Message}");
         }
     }
-
 #endregion
 
 #region Get User Permissions
@@ -377,7 +313,9 @@ public class RolePermissionService : IRolePermissionService
             .OrderBy(name => name)
             .ToListAsync();
     }
+#endregion
 
+#region Helpers
     private async Task<string?> Validate(string name, List<int>? ids, int? roleId = null)
     {
         if (string.IsNullOrWhiteSpace(name) || name.Trim().Length > 50)

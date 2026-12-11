@@ -12,7 +12,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.AspNetCore.Identity;
 using BookStorePOS.Database.AppDbContextModels;
-using BookStorePOS.Domain.Features.RolePermission;
+using BookStorePOS.Domain.Features.Role;
 using BookStorePOS.Shared.Models.Auth;
 using BookStorePOS.Shared.Models.Common;
 
@@ -22,20 +22,20 @@ public class AuthService : IAuthService
 {
     private readonly AppDbContext _context;
     private readonly IConfiguration _configuration;
-    private readonly IRolePermissionService _rolePermissionService;
+    private readonly IRoleService _roleService;
     private readonly IPasswordHasher<TblUser> _passwordHasher;
     private readonly ILogger<AuthService> _logger;
 
     public AuthService(
         AppDbContext context,
         IConfiguration configuration,
-        IRolePermissionService rolePermissionService,
+        IRoleService roleService,
         IPasswordHasher<TblUser> passwordHasher,
         ILogger<AuthService> logger)
     {
         _context = context;
         _configuration = configuration;
-        _rolePermissionService = rolePermissionService;
+        _roleService = roleService;
         _passwordHasher = passwordHasher;
         _logger = logger;
     }
@@ -146,7 +146,7 @@ public class AuthService : IAuthService
             }
 
             var roleName = user.Role?.RoleName ?? "";
-            var permissions = await _rolePermissionService.GetUserPermissionsAsync(user.UserId);
+            var permissions = await _roleService.GetUserPermissionsAsync(user.UserId);
             var token = GenerateToken(user, roleName, permissions);
             var refreshToken = await GenerateAndSaveRefreshTokenAsync(user.UserId);
 
@@ -332,7 +332,7 @@ public class AuthService : IAuthService
 
             _logger.LogInformation("RegisterCustomerAsync => Customer registered successfully. UserId: {UserId}, Username: {Username}", newUser.UserId, newUser.Username);
 
-            var permissions = await _rolePermissionService.GetUserPermissionsAsync(newUser.UserId);
+            var permissions = await _roleService.GetUserPermissionsAsync(newUser.UserId);
             var token = GenerateToken(newUser, customerRole.RoleName, permissions);
             var refreshToken = await GenerateAndSaveRefreshTokenAsync(newUser.UserId);
 
@@ -450,7 +450,7 @@ public class AuthService : IAuthService
                     {
                         var userGrace = existingToken.User;
                         var roleGrace = userGrace.Role?.RoleName ?? "";
-                        var permsGrace = await _rolePermissionService.GetUserPermissionsAsync(userGrace.UserId);
+                        var permsGrace = await _roleService.GetUserPermissionsAsync(userGrace.UserId);
                         var newAccessGrace = GenerateToken(userGrace, roleGrace, permsGrace);
 
                         return new RefreshTokenResponseModel
@@ -530,7 +530,7 @@ public class AuthService : IAuthService
 
             // Generate new short-lived access token with same claims & permissions
             var roleName = user.Role?.RoleName ?? "";
-            var permissions = await _rolePermissionService.GetUserPermissionsAsync(user.UserId);
+            var permissions = await _roleService.GetUserPermissionsAsync(user.UserId);
             var newAccessToken = GenerateToken(user, roleName, permissions);
 
             _logger.LogInformation("RefreshTokenAsync => Token rotated successfully for UserId: {UserId}, Username: {Username}", user.UserId, user.Username);
