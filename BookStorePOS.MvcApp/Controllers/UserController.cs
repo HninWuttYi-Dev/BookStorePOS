@@ -47,7 +47,7 @@ namespace BookStorePOS.MvcApp.Controllers
                 var response = JsonConvert.DeserializeObject<UserListResponseModel>(jsonString);
 
                 // Fetch roles for filter dropdown
-                var rolesResponse = await client.GetAsync("api/RolePermission/roles?PageSize=100");
+                var rolesResponse = await client.GetAsync("api/role?PageSize=100");
                 if (rolesResponse.IsSuccessStatusCode)
                 {
                     var rolesJson = await rolesResponse.Content.ReadAsStringAsync();
@@ -93,7 +93,7 @@ namespace BookStorePOS.MvcApp.Controllers
                 _logger.LogInformation("User Create Async => Loading user create form");
 
                 var client = _httpClientFactory.CreateClient("WebAPI");
-                var rolesResponse = await client.GetAsync("api/RolePermission/roles?PageSize=100");
+                var rolesResponse = await client.GetAsync("api/role?PageSize=100");
                 var activeRoles = new List<RoleModel>();
 
                 if (rolesResponse.IsSuccessStatusCode)
@@ -196,7 +196,7 @@ namespace BookStorePOS.MvcApp.Controllers
                     return NotFound();
                 }
 
-                var rolesResponse = await client.GetAsync("api/RolePermission/roles?PageSize=100");
+                var rolesResponse = await client.GetAsync("api/role?PageSize=100");
                 var activeRoles = new List<RoleModel>();
                 if (rolesResponse.IsSuccessStatusCode)
                 {

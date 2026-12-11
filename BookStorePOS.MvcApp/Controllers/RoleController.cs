@@ -36,7 +36,7 @@ namespace BookStorePOS.MvcApp.Controllers
                 var size = requestModel.PageSize > 0 ? requestModel.PageSize : 10;
                 var qs = $"?PageNumber={page}&PageSize={size}&RoleName={Uri.EscapeDataString(requestModel.RoleName ?? "")}";
 
-                var httpResponse = await client.GetAsync($"api/RolePermission/roles{qs}");
+                var httpResponse = await client.GetAsync($"api/role{qs}");
                 var jsonString = await httpResponse.Content.ReadAsStringAsync();
                 var response = JsonConvert.DeserializeObject<RoleListResponseModel>(jsonString);
 
@@ -75,7 +75,7 @@ namespace BookStorePOS.MvcApp.Controllers
                 _logger.LogInformation("Role Create Async => Fetching permissions for role creation");
 
                 var client = _httpClientFactory.CreateClient("WebAPI");
-                var permResponse = await client.GetAsync("api/RolePermission/permissions?PageNumber=1&PageSize=100");
+                var permResponse = await client.GetAsync("api/permission?PageNumber=1&PageSize=100");
                 var permJson = await permResponse.Content.ReadAsStringAsync();
                 var permissionsModel = JsonConvert.DeserializeObject<PermissionListResponseModel>(permJson);
 
@@ -109,7 +109,7 @@ namespace BookStorePOS.MvcApp.Controllers
                 string json = JsonConvert.SerializeObject(requestModel);
                 StringContent stringContent = new StringContent(json, Encoding.UTF8, Application.Json);
 
-                var httpResponse = await client.PostAsync("api/RolePermission/roles", stringContent);
+                var httpResponse = await client.PostAsync("api/role", stringContent);
                 var jsonString = await httpResponse.Content.ReadAsStringAsync();
                 var model = JsonConvert.DeserializeObject<RoleCreateResponseModel>(jsonString)
                     ?? new RoleCreateResponseModel { IsSuccess = false, Message = "Unknown error" };
@@ -147,7 +147,7 @@ namespace BookStorePOS.MvcApp.Controllers
                 _logger.LogInformation($"Role Edit Async => Fetching role details for RoleId: {id}");
 
                 var client = _httpClientFactory.CreateClient("WebAPI");
-                var roleResponse = await client.GetAsync($"api/RolePermission/roles/{id}");
+                var roleResponse = await client.GetAsync($"api/role/{id}");
 
                 if (roleResponse.StatusCode == HttpStatusCode.NotFound)
                 {
@@ -163,7 +163,7 @@ namespace BookStorePOS.MvcApp.Controllers
                     return NotFound();
                 }
 
-                var permResponse = await client.GetAsync("api/RolePermission/permissions?PageNumber=1&PageSize=100");
+                var permResponse = await client.GetAsync("api/permission?PageNumber=1&PageSize=100");
                 var permJson = await permResponse.Content.ReadAsStringAsync();
                 var permissionsModel = JsonConvert.DeserializeObject<PermissionListResponseModel>(permJson);
 
@@ -199,7 +199,7 @@ namespace BookStorePOS.MvcApp.Controllers
                 string json = JsonConvert.SerializeObject(requestModel);
                 StringContent stringContent = new StringContent(json, Encoding.UTF8, Application.Json);
 
-                var httpResponse = await client.PutAsync($"api/RolePermission/roles/{id}", stringContent);
+                var httpResponse = await client.PutAsync($"api/role/{id}", stringContent);
                 var jsonString = await httpResponse.Content.ReadAsStringAsync();
                 var model = JsonConvert.DeserializeObject<RoleUpdateResponseModel>(jsonString)
                     ?? new RoleUpdateResponseModel { IsSuccess = false, Message = "Unknown error" };
@@ -234,7 +234,7 @@ namespace BookStorePOS.MvcApp.Controllers
                 _logger.LogInformation($"Role Delete Async => Deleting role {roleId}");
 
                 var client = _httpClientFactory.CreateClient("WebAPI");
-                var httpResponse = await client.DeleteAsync($"api/RolePermission/roles/{roleId}");
+                var httpResponse = await client.DeleteAsync($"api/role/{roleId}");
                 var jsonString = await httpResponse.Content.ReadAsStringAsync();
                 var model = JsonConvert.DeserializeObject<RoleDeleteResponseModel>(jsonString)
                     ?? new RoleDeleteResponseModel { IsSuccess = false, Message = "Unknown error" };
@@ -255,40 +255,6 @@ namespace BookStorePOS.MvcApp.Controllers
             catch (Exception ex)
             {
                 _logger.LogError(ex, "RoleDeleteAsync => Exception occurred");
-                return StatusCode(500, new { IsSuccess = false, Message = "Internal Server Error: " + ex.Message });
-            }
-        }
-
-        [HttpPost]
-        [ActionName("ToggleStatus")]
-        public async Task<IActionResult> RoleToggleStatusAsync(int id, bool isActive)
-        {
-            try
-            {
-                _logger.LogInformation($"Role Toggle Status Async => Toggling role {id} to isActive: {isActive}");
-
-                var client = _httpClientFactory.CreateClient("WebAPI");
-                var httpResponse = await client.PatchAsync($"api/RolePermission/roles/{id}/status?isActive={isActive}", null);
-                var jsonString = await httpResponse.Content.ReadAsStringAsync();
-                var model = JsonConvert.DeserializeObject<RoleByIdResponseModel>(jsonString)
-                    ?? new RoleByIdResponseModel { IsSuccess = false, Message = "Unknown error" };
-
-                if (model != null && model.IsSuccess)
-                {
-                    _logger.LogInformation("Role Toggle Status Async => Role status updated successfully");
-                    TempData["Message"] = model.Message ?? "Role status updated successfully.";
-                    TempData["isSuccess"] = true;
-                }
-                else
-                {
-                    _logger.LogWarning($"Role Toggle Status Async => Failed to update role status: {model?.Message}");
-                }
-
-                return Json(model);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "RoleToggleStatusAsync => Exception occurred");
                 return StatusCode(500, new { IsSuccess = false, Message = "Internal Server Error: " + ex.Message });
             }
         }
