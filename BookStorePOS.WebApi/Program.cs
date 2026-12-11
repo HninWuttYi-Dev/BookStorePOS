@@ -7,7 +7,8 @@ using BookStorePOS.Domain.Features.Genre;
 using BookStorePOS.Domain.Features.Order;
 using BookStorePOS.Domain.Features.User;
 using BookStorePOS.Domain.Features.Auth;
-using BookStorePOS.Domain.Features.RolePermission;
+using BookStorePOS.Domain.Features.Permission;
+using BookStorePOS.Domain.Features.Role;
 using BookStorePOS.Domain.Features.PaymentMethod;
 using BookStorePOS.WebApi.Data;
 using BookStorePOS.WebApi.Hubs;
@@ -15,6 +16,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
+using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -35,29 +37,8 @@ builder.Services.AddCors(options =>
 });
 
 
-// Configure Swagger/OpenAPI with Bearer auth
-builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen(c =>
-{
-    c.SwaggerDoc("v1", new OpenApiInfo { Title = "BookStorePOS API", Version = "v1" });
-
-    c.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
-    {
-        Description = "JWT Authorization header using the Bearer scheme. \r\n\r\n Enter your token in the text input below (without the 'Bearer ' prefix).",
-        Name = "Authorization",
-        In = ParameterLocation.Header,
-        Type = SecuritySchemeType.Http,
-        Scheme = "bearer"
-    });
-
-    c.AddSecurityRequirement(_ => new OpenApiSecurityRequirement
-    {
-        {
-            new OpenApiSecuritySchemeReference("Bearer"),
-            new List<string>()
-        }
-    });
-});
+// Configure OpenAPI for Scalar
+builder.Services.AddOpenApi();
 
 builder.Services.AddDbContext<AppDbContext>(opts =>
 {
@@ -89,7 +70,8 @@ builder.Services.AddAuthentication(options =>
 });
 
 builder.Services.AddScoped<Microsoft.AspNetCore.Identity.IPasswordHasher<TblUser>, Microsoft.AspNetCore.Identity.PasswordHasher<TblUser>>();
-builder.Services.AddScoped<IRolePermissionService, RolePermissionService>();
+builder.Services.AddScoped<IRoleService, RoleService>();
+builder.Services.AddScoped<IPermissionService, PermissionService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddSingleton<BookValidationPolicy>();
 builder.Services.AddScoped<IBookService, BookService>();
@@ -107,8 +89,11 @@ var app = builder.Build();
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
 {
-    app.UseSwagger();
-    app.UseSwaggerUI();
+    app.MapOpenApi();
+    app.MapScalarApiReference(options =>
+    {
+        options.WithTitle("BookStorePOS API");
+    });
 }
 
 // app.UseHttpsRedirection();
