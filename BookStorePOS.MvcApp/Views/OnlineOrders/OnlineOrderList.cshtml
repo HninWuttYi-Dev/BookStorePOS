@@ -1026,9 +1026,10 @@
         btnText.textContent = 'Verifying...';
 
         try {
-            const response = await fetch(`/OnlineOrders/Confirm/${currentActiveOrderId}`, {
+            const response = await fetch(`/OnlineOrders/Review/${currentActiveOrderId}`, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' }
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ decision: 'Confirm' })
             });
             const result = await response.json();
 
@@ -1098,10 +1099,10 @@
         btnText.textContent = 'Rejecting...';
 
         try {
-            const response = await fetch(`/OnlineOrders/Reject/${currentActiveOrderId}`, {
+            const response = await fetch(`/OnlineOrders/Review/${currentActiveOrderId}`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ rejectReason: reason })
+                body: JSON.stringify({ decision: 'Reject', note: reason })
             });
             const result = await response.json();
 

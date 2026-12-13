@@ -181,8 +181,8 @@ namespace BookStorePOS.MvcApp.Controllers
         }
 
         [HttpPost]
-        [ActionName("Confirm")]
-        public async Task<IActionResult> OnlineOrderConfirmAsync(int id)
+        [ActionName("Review")]
+        public async Task<IActionResult> OnlineOrderReviewAsync(int id, [FromBody] OrderReviewRequestModel? requestModel)
         {
             try
             {
@@ -191,103 +191,66 @@ namespace BookStorePOS.MvcApp.Controllers
                     return Json(new { isSuccess = false, message = "Invalid order ID." });
                 }
 
-                var userRole = Request.Cookies["pos_role"] ?? "";
-                var userPerms = Request.Cookies["pos_permissions"] ?? "";
-                bool isAdmin = string.Equals(userRole, "Admin", StringComparison.OrdinalIgnoreCase);
-                var permList = userPerms.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-                bool canConfirm = isAdmin || permList.Contains("Order.Confirm", StringComparer.OrdinalIgnoreCase);
-
-                if (!canConfirm)
+                requestModel ??= new OrderReviewRequestModel();
+                if (requestModel.Decision != OrderReviewDecision.Confirm && requestModel.Decision != OrderReviewDecision.Reject)
                 {
-                    _logger.LogWarning("OnlineOrderConfirmAsync => Access denied for user '{User}' without Order.Confirm", Request.Cookies["pos_user"]);
-                    return Json(new { isSuccess = false, message = "Access Denied: You do not have permission to verify or confirm online orders." });
-                }
-
-                _logger.LogInformation($"Online Order Confirm Async => Confirming order {id}");
-
-                var staffUser = Request.Cookies["pos_user"];
-                var staffName = !string.IsNullOrWhiteSpace(staffUser) ? Uri.UnescapeDataString(staffUser) : "Staff";
-                var confirmRequest = new OrderConfirmRequestModel { OrderId = id, ConfirmedBy = staffName };
-
-                var client = _httpClientFactory.CreateClient("WebAPI");
-                string json = JsonConvert.SerializeObject(confirmRequest);
-                StringContent stringContent = new StringContent(json, Encoding.UTF8, Application.Json);
-                var httpResponse = await client.PostAsync($"api/order/{id}/confirm", stringContent);
-                var jsonString = await httpResponse.Content.ReadAsStringAsync();
-                var response = JsonConvert.DeserializeObject<Result<OrderModel>>(jsonString);
-
-                if (response != null && response.IsSuccess)
-                {
-                    _logger.LogInformation($"Online Order Confirm Async => Order {id} confirmed successfully");
-                    return Json(new { isSuccess = true, message = response.Message ?? "Order payment verified and confirmed successfully." });
-                }
-
-                _logger.LogWarning($"Online Order Confirm Async => Failed to confirm order {id}: {response?.Message}");
-                return Json(new { isSuccess = false, message = response?.Message ?? "Failed to confirm order." });
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "OnlineOrderConfirmAsync => Exception occurred");
-                return StatusCode(500, new { IsSuccess = false, Message = "Internal Server Error: " + ex.Message });
-            }
-        }
-
-        [HttpPost]
-        [ActionName("Reject")]
-        public async Task<IActionResult> OnlineOrderRejectAsync(int id, [FromBody] OrderRejectRequestModel requestModel)
-        {
-            try
-            {
-                if (id <= 0)
-                {
-                    return Json(new { isSuccess = false, message = "Invalid order ID." });
+                    return Json(new { isSuccess = false, message = "Invalid review decision. Must be Confirm or Reject." });
                 }
 
                 var userRole = Request.Cookies["pos_role"] ?? "";
                 var userPerms = Request.Cookies["pos_permissions"] ?? "";
                 bool isAdmin = string.Equals(userRole, "Admin", StringComparison.OrdinalIgnoreCase);
                 var permList = userPerms.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-                bool canReject = isAdmin || permList.Contains("Order.Reject", StringComparer.OrdinalIgnoreCase);
 
-                if (!canReject)
+                bool canReview = isAdmin
+                    || permList.Contains("Order.Review", StringComparer.OrdinalIgnoreCase)
+                    || (requestModel.Decision == OrderReviewDecision.Confirm && permList.Contains("Order.Confirm", StringComparer.OrdinalIgnoreCase))
+                    || (requestModel.Decision == OrderReviewDecision.Reject && permList.Contains("Order.Reject", StringComparer.OrdinalIgnoreCase));
+
+                if (!canReview)
                 {
-                    _logger.LogWarning("OnlineOrderRejectAsync => Access denied for user '{User}' without Order.Reject", Request.Cookies["pos_user"]);
-                    return Json(new { isSuccess = false, message = "Access Denied: You do not have permission to reject online orders." });
+                    var actionLabel = requestModel.Decision == OrderReviewDecision.Confirm ? "verify or confirm" : "reject";
+                    _logger.LogWarning("OnlineOrderReviewAsync => Access denied for user '{User}' for decision {Decision}", Request.Cookies["pos_user"], requestModel.Decision);
+                    return Json(new { isSuccess = false, message = $"Access Denied: You do not have permission to {actionLabel} online orders." });
                 }
 
-                if (string.IsNullOrWhiteSpace(requestModel?.RejectReason))
+                if (requestModel.Decision == OrderReviewDecision.Reject && string.IsNullOrWhiteSpace(requestModel.Note))
                 {
-                    _logger.LogWarning($"Online Order Reject Async => Reject reason is required for OrderId: {id}");
+                    _logger.LogWarning("OnlineOrderReviewAsync => Reject reason is required for OrderId: {OrderId}", id);
                     return Json(new { isSuccess = false, message = "Please provide a reason for rejecting the order." });
                 }
 
-                _logger.LogInformation($"Online Order Reject Async => Rejecting order {id} with reason: {requestModel.RejectReason}");
-
                 var staffUser = Request.Cookies["pos_user"];
                 var staffName = !string.IsNullOrWhiteSpace(staffUser) ? Uri.UnescapeDataString(staffUser) : "Staff";
-                requestModel.RejectedBy = staffName;
 
                 requestModel.OrderId = id;
+                requestModel.ReviewedBy = staffName;
+
+                _logger.LogInformation("OnlineOrderReviewAsync => Reviewing order {OrderId} with decision {Decision}", id, requestModel.Decision);
+
                 var client = _httpClientFactory.CreateClient("WebAPI");
                 string json = JsonConvert.SerializeObject(requestModel);
                 StringContent stringContent = new StringContent(json, Encoding.UTF8, Application.Json);
 
-                var httpResponse = await client.PostAsync($"api/order/{id}/reject", stringContent);
+                var httpResponse = await client.PostAsync($"api/order/{id}/review", stringContent);
                 var jsonString = await httpResponse.Content.ReadAsStringAsync();
                 var response = JsonConvert.DeserializeObject<Result<OrderModel>>(jsonString);
 
                 if (response != null && response.IsSuccess)
                 {
-                    _logger.LogInformation($"Online Order Reject Async => Order {id} rejected successfully");
-                    return Json(new { isSuccess = true, message = response.Message ?? "Order rejected successfully." });
+                    var defaultMsg = requestModel.Decision == OrderReviewDecision.Confirm
+                        ? "Order payment verified and confirmed successfully."
+                        : "Order rejected successfully.";
+                    _logger.LogInformation("OnlineOrderReviewAsync => Order {OrderId} reviewed ({Decision}) successfully", id, requestModel.Decision);
+                    return Json(new { isSuccess = true, message = response.Message ?? defaultMsg });
                 }
 
-                _logger.LogWarning($"Online Order Reject Async => Failed to reject order {id}: {response?.Message}");
-                return Json(new { isSuccess = false, message = response?.Message ?? "Failed to reject order." });
+                _logger.LogWarning("OnlineOrderReviewAsync => Failed to review order {OrderId}: {Message}", id, response?.Message);
+                return Json(new { isSuccess = false, message = response?.Message ?? "Failed to review order." });
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "OnlineOrderRejectAsync => Exception occurred");
+                _logger.LogError(ex, "OnlineOrderReviewAsync => Exception occurred");
                 return StatusCode(500, new { IsSuccess = false, Message = "Internal Server Error: " + ex.Message });
             }
         }
