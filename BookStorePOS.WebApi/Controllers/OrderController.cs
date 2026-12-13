@@ -289,81 +289,44 @@ public class OrderController : BaseController
     }
 
     /// <summary>
-    /// 3) POST api/order/{id}/confirm
-    /// Admin or authorized Staff confirms pending order: checks stock again, deducts stock, sets Completed/Verified.
+    /// 3) POST api/order/{id}/review
+    /// Admin or authorized Staff reviews a pending online order: Confirm (deduct stock, Completed/Verified) or Reject (reason required, Rejected/Rejected).
     /// </summary>
-    [HttpPost("{id}/confirm")]
-    [Permission("Order.Confirm")]
-    public async Task<IActionResult> ConfirmOrderAsync(int id)
+    [HttpPost("{id}/review")]
+    [Permission("Order.Review,Order.Confirm,Order.Reject")]
+    public async Task<IActionResult> ReviewOrderAsync(int id, [FromBody] OrderReviewRequestModel? requestModel)
     {
         try
         {
-            _logger.LogInformation("Confirm Order Async => Confirming order {OrderId}", id);
-            var response = await _orderService.ConfirmOrderAsync(new OrderConfirmRequestModel { OrderId = id });
-
-            if (response.IsSuccess && response.Data != null)
-            {
-                var order = response.Data;
-                var orderCode = $"C{(order.OrderDate ?? DateTime.Now):yyMMdd}{order.OrderId:0000}";
-                
-                // Notify Customer ONLY (isolated by CustomerId to the user who placed this order)
-                if (order.CustomerId.HasValue && order.CustomerId.Value > 0)
-                {
-                    var notifCust = new NotificationModel
-                    {
-                        Id = Guid.NewGuid().ToString("N"),
-                        Title = "Order Confirmed!",
-                        Message = $"Your order #{orderCode} has been verified and confirmed.",
-                        Type = "OrderConfirmed",
-                        OrderId = order.OrderId,
-                        OrderCode = orderCode,
-                        TargetUrl = $"/Orders/Detail/{order.OrderId}",
-                        CreatedAt = DateTime.UtcNow
-                    };
-                    await _hubContext.Clients.Group($"User_{order.CustomerId.Value}").SendAsync("ReceiveNotification", notifCust);
-                }
-
-                await BroadcastDashboardUpdateAsync(response.Data.OrderId);
-            }
-
-            return ExecuteResult(response);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Confirm Order Async => Exception occurred for order {OrderId}", id);
-            return ExecuteResult(Result<OrderModel>.SystemError("Internal Server Error: " + ex.Message));
-        }
-    }
-
-    /// <summary>
-    /// 4) POST api/order/{id}/reject
-    /// Admin or authorized Staff rejects pending order: requires RejectReason, sets Rejected/Rejected, no stock change.
-    /// </summary>
-    [HttpPost("{id}/reject")]
-    [Permission("Order.Reject")]
-    public async Task<IActionResult> RejectOrderAsync(int id, [FromBody] OrderRejectRequestModel? requestModel)
-    {
-        try
-        {
-            _logger.LogInformation("Reject Order Async => Rejecting order {OrderId}", id);
-            requestModel ??= new OrderRejectRequestModel();
+            requestModel ??= new OrderReviewRequestModel();
             requestModel.OrderId = id;
-            var response = await _orderService.RejectOrderAsync(requestModel);
+
+            if (string.IsNullOrWhiteSpace(requestModel.ReviewedBy))
+            {
+                requestModel.ReviewedBy = User.FindFirst(System.Security.Claims.ClaimTypes.Name)?.Value
+                    ?? User.Identity?.Name;
+            }
+
+            _logger.LogInformation("Review Order Async => Reviewing order {OrderId} with decision {Decision}", id, requestModel.Decision);
+            var response = await _orderService.ReviewOrderAsync(requestModel);
 
             if (response.IsSuccess && response.Data != null)
             {
                 var order = response.Data;
                 var orderCode = $"C{(order.OrderDate ?? DateTime.Now):yyMMdd}{order.OrderId:0000}";
-                
+
                 // Notify Customer ONLY (isolated by CustomerId to the user who placed this order)
                 if (order.CustomerId.HasValue && order.CustomerId.Value > 0)
                 {
+                    var isConfirmed = requestModel.Decision == OrderReviewDecision.Confirm;
                     var notifCust = new NotificationModel
                     {
                         Id = Guid.NewGuid().ToString("N"),
-                        Title = "Order Rejected",
-                        Message = $"Your order #{orderCode} was rejected. Reason: {requestModel.RejectReason ?? "Details invalid"}",
-                        Type = "OrderRejected",
+                        Title = isConfirmed ? "Order Confirmed!" : "Order Rejected",
+                        Message = isConfirmed
+                            ? $"Your order #{orderCode} has been verified and confirmed."
+                            : $"Your order #{orderCode} was rejected. Reason: {requestModel.Note?.Trim() ?? "Details invalid"}",
+                        Type = isConfirmed ? "OrderConfirmed" : "OrderRejected",
                         OrderId = order.OrderId,
                         OrderCode = orderCode,
                         TargetUrl = $"/Orders/Detail/{order.OrderId}",
@@ -379,7 +342,7 @@ public class OrderController : BaseController
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Reject Order Async => Exception occurred for order {OrderId}", id);
+            _logger.LogError(ex, "Review Order Async => Exception occurred for order {OrderId}", id);
             return ExecuteResult(Result<OrderModel>.SystemError("Internal Server Error: " + ex.Message));
         }
     }
