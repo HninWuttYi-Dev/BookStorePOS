@@ -401,123 +401,117 @@ public class OrderService : IOrderService
     }
 #endregion
 
-#region Confirm Order
+#region Review Order
     /// <summary>
-    /// ConfirmOrderAsync (admin)
-    /// Order must be Pending. Checks stock again, deducts BookEdition.StockQuantity.
+    /// ReviewOrderAsync (admin / staff)
+    /// Single review flow for Pending online orders: Confirm (deduct stock, Completed/Verified) or Reject (reason required, Rejected/Rejected).
     /// </summary>
-    public async Task<Result<OrderModel>> ConfirmOrderAsync(OrderConfirmRequestModel requestModel)
+    public async Task<Result<OrderModel>> ReviewOrderAsync(OrderReviewRequestModel requestModel)
     {
-        _logger.LogInformation("Confirm Order Async => Admin confirming order {OrderId}", requestModel.OrderId);
+        _logger.LogInformation("Review Order Async => Reviewing order {OrderId} with decision {Decision}", requestModel.OrderId, requestModel.Decision);
+
+        var requestValidation = _validationPolicy.ValidateReviewOrderRequest(requestModel);
+        if (!requestValidation.IsSuccess)
+        {
+            _logger.LogWarning("Review Order Async => {Message} (OrderId: {OrderId})", requestValidation.Message, requestModel.OrderId);
+            return requestValidation;
+        }
 
         var order = await IncludeOrderDetails(_db.TblOrders)
             .FirstOrDefaultAsync(o => o.OrderId == requestModel.OrderId);
 
-        var orderValidation = _validationPolicy.ValidateConfirmOrder(order);
-        if (!orderValidation.IsSuccess)
+        var stateValidation = _validationPolicy.ValidateReviewOrderState(order, requestModel.Decision);
+        if (!stateValidation.IsSuccess)
         {
-            _logger.LogWarning("Confirm Order Async => {Message} (OrderId: {OrderId})", orderValidation.Message, requestModel.OrderId);
-            return orderValidation;
+            _logger.LogWarning("Review Order Async => {Message} (OrderId: {OrderId})", stateValidation.Message, requestModel.OrderId);
+            return stateValidation;
         }
 
-        using var transaction = await _db.Database.BeginTransactionAsync();
-        try
+        if (requestModel.Decision == OrderReviewDecision.Confirm)
         {
-            var bookEditionIds = order!.TblOrderItems
-                .Where(oi => oi.BookEditionId.HasValue)
-                .Select(oi => oi.BookEditionId!.Value)
-                .Distinct()
-                .ToList();
+            using var transaction = await _db.Database.BeginTransactionAsync();
+            try
+            {
+                var bookEditionIds = order!.TblOrderItems
+                    .Where(oi => oi.BookEditionId.HasValue)
+                    .Select(oi => oi.BookEditionId!.Value)
+                    .Distinct()
+                    .ToList();
 
-            var editionLookup = await LoadBookEditionsLookupAsync(bookEditionIds);
+                var editionLookup = await LoadBookEditionsLookupAsync(bookEditionIds);
 
-            var stockValidation = _validationPolicy.ValidateConfirmOrderItemsStock(order.TblOrderItems, editionLookup);
-            if (!stockValidation.IsSuccess)
+                var stockValidation = _validationPolicy.ValidateConfirmOrderItemsStock(order.TblOrderItems, editionLookup);
+                if (!stockValidation.IsSuccess)
+                {
+                    await transaction.RollbackAsync();
+                    return stockValidation;
+                }
+
+                foreach (var item in order.TblOrderItems)
+                {
+                    var edition = editionLookup[item.BookEditionId!.Value];
+                    edition.StockQuantity -= item.Quantity;
+                    edition.UpdatedAt = DateTime.Now;
+                }
+
+                order.OrderStatus = (byte)OrderStatus.Completed;
+                order.PaymentStatus = (byte)PaymentStatus.Verified;
+                order.UpdatedAt = DateTime.Now;
+
+                if (!string.IsNullOrWhiteSpace(requestModel.ReviewedBy))
+                {
+                    var audit = $"[Confirmed by: {requestModel.ReviewedBy.Trim()} on {DateTime.Now:dd/MM/yyyy hh:mm tt}]";
+                    order.Notes = string.IsNullOrWhiteSpace(order.Notes) ? audit : $"{order.Notes} | {audit}";
+                }
+
+                if (!string.IsNullOrWhiteSpace(requestModel.Note))
+                {
+                    var noteStamp = $"[Note: {requestModel.Note.Trim()}]";
+                    order.Notes = string.IsNullOrWhiteSpace(order.Notes) ? noteStamp : $"{order.Notes} | {noteStamp}";
+                }
+
+                await _db.SaveChangesAsync();
+                await transaction.CommitAsync();
+
+                _logger.LogInformation("Review Order Async => Order {OrderId} confirmed and stock deducted successfully", order.OrderId);
+                return Result<OrderModel>.Success(MapToOrderModel(order), "Order confirmed and completed successfully.");
+            }
+            catch (Exception ex)
             {
                 await transaction.RollbackAsync();
-                return stockValidation;
+                _logger.LogError(ex, "Review Order Async => Failed to confirm order {OrderId}", requestModel.OrderId);
+                return Result<OrderModel>.SystemError("Failed to confirm order: " + ex.Message);
             }
-
-            foreach (var item in order.TblOrderItems)
-            {
-                var edition = editionLookup[item.BookEditionId!.Value];
-                edition.StockQuantity -= item.Quantity;
-                edition.UpdatedAt = DateTime.Now;
-            }
-
-            order.OrderStatus = (byte)OrderStatus.Completed;
-            order.PaymentStatus = (byte)PaymentStatus.Verified;
-            order.UpdatedAt = DateTime.Now;
-
-            if (!string.IsNullOrWhiteSpace(requestModel.ConfirmedBy))
-            {
-                var audit = $"[Confirmed by: {requestModel.ConfirmedBy.Trim()} on {DateTime.Now:dd/MM/yyyy hh:mm tt}]";
-                order.Notes = string.IsNullOrWhiteSpace(order.Notes) ? audit : $"{order.Notes} | {audit}";
-            }
-
-            await _db.SaveChangesAsync();
-            await transaction.CommitAsync();
-
-            _logger.LogInformation("Confirm Order Async => Order {OrderId} confirmed and stock deducted successfully", order.OrderId);
-            return Result<OrderModel>.Success(MapToOrderModel(order), "Order confirmed and completed successfully.");
         }
-        catch (Exception ex)
+        else
         {
-            await transaction.RollbackAsync();
-            _logger.LogError(ex, "Confirm Order Async => Failed to confirm order {OrderId}", requestModel.OrderId);
-            return Result<OrderModel>.SystemError("Failed to confirm order: " + ex.Message);
-        }
-    }
-#endregion
-
-#region Reject Order
-    /// <summary>
-    /// 4) RejectOrderAsync (admin)
-    /// Order must be Pending. Sets Rejected status & reason; no stock change.
-    /// </summary>
-    public async Task<Result<OrderModel>> RejectOrderAsync(OrderRejectRequestModel requestModel)
-    {
-        _logger.LogInformation("Reject Order Async => Admin rejecting order {OrderId}", requestModel.OrderId);
-        try
-        {
-            var requestValidation = _validationPolicy.ValidateRejectOrderRequest(requestModel);
-            if (!requestValidation.IsSuccess)
-                return requestValidation;
-
-            var order = await IncludeOrderDetails(_db.TblOrders)
-                .FirstOrDefaultAsync(o => o.OrderId == requestModel.OrderId);
-
-            var stateValidation = _validationPolicy.ValidateRejectOrderState(order);
-            if (!stateValidation.IsSuccess)
+            try
             {
-                _logger.LogWarning("Reject Order Async => {Message} (OrderId: {OrderId})", stateValidation.Message, requestModel.OrderId);
-                return stateValidation;
+                order!.OrderStatus = (byte)OrderStatus.Rejected;
+                order.PaymentStatus = (byte)PaymentStatus.Rejected;
+                order.UpdatedAt = DateTime.Now;
+
+                var reason = requestModel.Note!.Trim();
+                if (!string.IsNullOrWhiteSpace(requestModel.ReviewedBy))
+                {
+                    var audit = $"[Rejected by: {requestModel.ReviewedBy.Trim()} on {DateTime.Now:dd/MM/yyyy hh:mm tt}]";
+                    order.RejectReason = $"{audit} Reason: {reason}";
+                }
+                else
+                {
+                    order.RejectReason = reason;
+                }
+
+                await _db.SaveChangesAsync();
+
+                _logger.LogInformation("Review Order Async => Order {OrderId} rejected successfully", order.OrderId);
+                return Result<OrderModel>.Success(MapToOrderModel(order), "Order rejected successfully.");
             }
-
-            order!.OrderStatus = (byte)OrderStatus.Rejected;
-            order.PaymentStatus = (byte)PaymentStatus.Rejected;
-            order.UpdatedAt = DateTime.Now;
-
-            var reason = requestModel.RejectReason.Trim();
-            if (!string.IsNullOrWhiteSpace(requestModel.RejectedBy))
+            catch (Exception ex)
             {
-                var audit = $"[Rejected by: {requestModel.RejectedBy.Trim()} on {DateTime.Now:dd/MM/yyyy hh:mm tt}]";
-                order.RejectReason = $"{audit} Reason: {reason}";
+                _logger.LogError(ex, "Review Order Async => Failed to reject order {OrderId}", requestModel.OrderId);
+                return Result<OrderModel>.SystemError("Failed to reject order: " + ex.Message);
             }
-            else
-            {
-                order.RejectReason = reason;
-            }
-
-            await _db.SaveChangesAsync();
-
-            _logger.LogInformation("Reject Order Async => Order {OrderId} rejected successfully", order.OrderId);
-            return Result<OrderModel>.Success(MapToOrderModel(order), "Order rejected successfully.");
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Reject Order Async => Failed to reject order {OrderId}", requestModel.OrderId);
-            return Result<OrderModel>.SystemError("Failed to reject order: " + ex.Message);
         }
     }
 #endregion

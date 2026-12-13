@@ -74,13 +74,31 @@ public sealed class OrderValidationPolicy
         return Result<OrderModel>.Success(default!);
     }
 
-    public Result<OrderModel> ValidateConfirmOrder(TblOrder? order)
+    public Result<OrderModel> ValidateReviewOrderRequest(OrderReviewRequestModel request)
+    {
+        if (request.Decision != OrderReviewDecision.Confirm && request.Decision != OrderReviewDecision.Reject)
+            return Result<OrderModel>.ValidationError("Review decision must be either Confirm or Reject.");
+
+        if (request.Decision == OrderReviewDecision.Reject)
+        {
+            var note = request.Note?.Trim();
+            if (string.IsNullOrWhiteSpace(note) || note.Length < 3)
+                return Result<OrderModel>.ValidationError("A reject reason (at least 3 characters) is required when rejecting an order.");
+        }
+
+        return Result<OrderModel>.Success(default!);
+    }
+
+    public Result<OrderModel> ValidateReviewOrderState(TblOrder? order, OrderReviewDecision decision)
     {
         if (order is null)
             return Result<OrderModel>.NotFound("Order not found.");
 
         if (order.OrderStatus != (byte)OrderStatus.Pending)
-            return Result<OrderModel>.Conflict($"Cannot confirm order because its current status is '{(OrderStatus)order.OrderStatus}'. Only Pending orders can be confirmed.");
+        {
+            var action = decision == OrderReviewDecision.Confirm ? "confirm" : "reject";
+            return Result<OrderModel>.Conflict($"Cannot {action} order because its current status is '{(OrderStatus)order.OrderStatus}'. Only Pending orders can be reviewed.");
+        }
 
         return Result<OrderModel>.Success(default!);
     }
@@ -100,25 +118,6 @@ public sealed class OrderValidationPolicy
                 return Result<OrderModel>.ValidationError($"Insufficient stock for '{bookTitle}'. Available: {edition.StockQuantity}, Required: {item.Quantity}.");
             }
         }
-
-        return Result<OrderModel>.Success(default!);
-    }
-
-    public Result<OrderModel> ValidateRejectOrderRequest(OrderRejectRequestModel request)
-    {
-        if (string.IsNullOrWhiteSpace(request.RejectReason))
-            return Result<OrderModel>.ValidationError("Reject reason is required.");
-
-        return Result<OrderModel>.Success(default!);
-    }
-
-    public Result<OrderModel> ValidateRejectOrderState(TblOrder? order)
-    {
-        if (order is null)
-            return Result<OrderModel>.NotFound("Order not found.");
-
-        if (order.OrderStatus != (byte)OrderStatus.Pending)
-            return Result<OrderModel>.Conflict($"Cannot reject order because its current status is '{(OrderStatus)order.OrderStatus}'. Only Pending orders can be rejected.");
 
         return Result<OrderModel>.Success(default!);
     }

@@ -8,8 +8,7 @@ public interface IOrderService
 {
     Task<Result<OrderModel>> CreateOrder(OrderCreateRequestModel requestModel);
     Task<Result<OrderModel>> CreateOnlineOrderAsync(OnlineOrderCreateRequestModel requestModel);
-    Task<Result<OrderModel>> ConfirmOrderAsync(OrderConfirmRequestModel requestModel);
-    Task<Result<OrderModel>> RejectOrderAsync(OrderRejectRequestModel requestModel);
+    Task<Result<OrderModel>> ReviewOrderAsync(OrderReviewRequestModel requestModel);
     Task<Result<OrderModel>> GetOrderById(OrderGetByIdRequestModel requestModel);
     Task<OrderListResponseModel> GetOrdersAsync(OrderListRequestModel requestModel);
     Task<OrderSummaryResponseModel> GetOrderSummaryAsync();
