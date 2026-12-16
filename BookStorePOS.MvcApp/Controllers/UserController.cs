@@ -327,7 +327,7 @@ namespace BookStorePOS.MvcApp.Controllers
                 string json = JsonConvert.SerializeObject(new { NewPassword = requestModel.NewPassword.Trim() });
                 using var stringContent = new StringContent(json, Encoding.UTF8, "application/json");
 
-                var httpResponse = await client.PostAsync($"api/user/{id}/reset-password", stringContent);
+                var httpResponse = await client.PostAsync($"api/user/{id}/set-password", stringContent);
                 var jsonString = await httpResponse.Content.ReadAsStringAsync();
                 var response = JsonConvert.DeserializeObject<Result<bool>>(jsonString)
                     ?? Result<bool>.SystemError("Unexpected server response.");

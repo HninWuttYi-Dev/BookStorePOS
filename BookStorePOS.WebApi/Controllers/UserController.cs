@@ -90,7 +90,7 @@ public class UserController : BaseController
         }
     }
 
-    [HttpPost("{id}/reset-password")]
+    [HttpPost("{id}/set-password")]
     [Permission("User.Update")]
     public async Task<IActionResult> ResetPasswordAsync(int id, [FromBody] ResetStaffPasswordRequestModel requestModel)
     {
