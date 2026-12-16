@@ -157,13 +157,16 @@ public class AuthService : IAuthService
                 IsSuccess = true,
                 Type = EnumResType.Success,
                 Message = "Login successful.",
-                UserId = user.UserId,
-                AccessToken = token,
-                RefreshToken = refreshToken,
-                Role = roleName,
-                Username = user.Username,
-                FullName = user.FullName,
-                Permissions = permissions
+                Data = new AuthDataModel
+                {
+                    UserId = user.UserId,
+                    AccessToken = token,
+                    RefreshToken = refreshToken,
+                    Role = roleName,
+                    Username = user.Username,
+                    FullName = user.FullName,
+                    Permissions = permissions
+                }
             };
         }
         catch (Exception ex)
@@ -341,13 +344,16 @@ public class AuthService : IAuthService
                 IsSuccess = true,
                 Type = EnumResType.Success,
                 Message = "Registration successful.",
-                UserId = newUser.UserId,
-                AccessToken = token,
-                RefreshToken = refreshToken,
-                Role = customerRole.RoleName,
-                Username = newUser.Username,
-                FullName = newUser.FullName,
-                Permissions = permissions
+                Data = new AuthDataModel
+                {
+                    UserId = newUser.UserId,
+                    AccessToken = token,
+                    RefreshToken = refreshToken,
+                    Role = customerRole.RoleName,
+                    Username = newUser.Username,
+                    FullName = newUser.FullName,
+                    Permissions = permissions
+                }
             };
         }
         catch (Exception ex)
@@ -370,11 +376,6 @@ public class AuthService : IAuthService
             new Claim(ClaimTypes.Name, user.Username),
             new Claim(ClaimTypes.Role, roleName)
         };
-
-        foreach (var permission in permissions)
-        {
-            claims.Add(new Claim("permission", permission));
-        }
 
         var key = new SymmetricSecurityKey(
             Encoding.UTF8.GetBytes(_configuration["Jwt:Key"] ?? "BookStorePOS_Dev_SecretKey_AtLeast32Characters!")
@@ -458,12 +459,16 @@ public class AuthService : IAuthService
                             IsSuccess = true,
                             Type = EnumResType.Success,
                             Message = "Token refreshed successfully.",
-                            AccessToken = newAccessGrace,
-                            RefreshToken = activeToken.Token,
-                            Role = roleGrace,
-                            Username = userGrace.Username,
-                            FullName = userGrace.FullName,
-                            Permissions = permsGrace
+                            Data = new AuthDataModel
+                            {
+                                UserId = userGrace.UserId,
+                                AccessToken = newAccessGrace,
+                                RefreshToken = activeToken.Token,
+                                Role = roleGrace,
+                                Username = userGrace.Username,
+                                FullName = userGrace.FullName,
+                                Permissions = permsGrace
+                            }
                         };
                     }
                 }
@@ -540,12 +545,16 @@ public class AuthService : IAuthService
                 IsSuccess = true,
                 Type = EnumResType.Success,
                 Message = "Token refreshed successfully.",
-                AccessToken = newAccessToken,
-                RefreshToken = newRefreshTokenValue,
-                Role = roleName,
-                Username = user.Username,
-                FullName = user.FullName,
-                Permissions = permissions
+                Data = new AuthDataModel
+                {
+                    UserId = user.UserId,
+                    AccessToken = newAccessToken,
+                    RefreshToken = newRefreshTokenValue,
+                    Role = roleName,
+                    Username = user.Username,
+                    FullName = user.FullName,
+                    Permissions = permissions
+                }
             };
         }
         catch (Exception ex)
@@ -563,24 +572,36 @@ public class AuthService : IAuthService
 #endregion
 
 #region Logout
-    public async Task<Result> LogoutAsync(string? refreshToken)
+    public async Task<Result> LogoutAsync(LogoutRequestModel request)
     {
         try
         {
-            if (string.IsNullOrWhiteSpace(refreshToken))
+            if (string.IsNullOrWhiteSpace(request.RefreshToken))
             {
-                return Result.Ok("Logged out successfully.");
+                return new Result
+                {
+                    IsSuccess = false,
+                    Type = EnumResType.ValidationError,
+                    Message = "Refresh token is required."
+                };
             }
 
             var tokenRecord = await _context.TblRefreshTokens
-                .FirstOrDefaultAsync(t => t.Token == refreshToken.Trim() && t.RevokeAt == null);
+                .FirstOrDefaultAsync(t => t.Token == request.RefreshToken.Trim() && t.RevokeAt == null);
 
-            if (tokenRecord is not null)
+            if (tokenRecord is null)
             {
-                tokenRecord.RevokeAt = DateTime.UtcNow;
-                await _context.SaveChangesAsync();
-                _logger.LogInformation("LogoutAsync => Revoked refresh token for UserId: {UserId}", tokenRecord.UserId);
+                return new Result
+                {
+                    IsSuccess = false,
+                    Type = EnumResType.Unauthorized,
+                    Message = "Refresh token is invalid or already revoked."
+                };
             }
+
+            tokenRecord.RevokeAt = DateTime.UtcNow;
+            await _context.SaveChangesAsync();
+            _logger.LogInformation("LogoutAsync => Revoked refresh token for UserId: {UserId}", tokenRecord.UserId);
 
             return Result.Ok("Logged out successfully.");
         }

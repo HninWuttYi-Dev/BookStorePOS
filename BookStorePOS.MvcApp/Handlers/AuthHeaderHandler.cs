@@ -125,25 +125,25 @@ public class AuthHeaderHandler : DelegatingHandler
             var jsonString = await refreshResponse.Content.ReadAsStringAsync(cancellationToken);
             var model = JsonConvert.DeserializeObject<RefreshTokenResponseModel>(jsonString);
 
-            if (model != null && model.IsSuccess && !string.IsNullOrEmpty(model.AccessToken))
+            if (model != null && model.IsSuccess && !string.IsNullOrEmpty(model.Data?.AccessToken))
             {
                 _logger.LogInformation("AuthHeaderHandler => pos_token refreshed successfully");
 
                 // Save token for any other API calls in this same page request
-                context.Items["pos_token"] = model.AccessToken;
+                context.Items["pos_token"] = model.Data?.AccessToken;
 
                 // Save new token to browser cookies - Set 7-day cookie expiration matching pos_refresh
                 // (The JWT itself contains its cryptographic expiration; cookie lifespan prevents premature browser deletion)
-                context.Response.Cookies.Append("pos_token", model.AccessToken, new CookieOptions
+                context.Response.Cookies.Append("pos_token", model.Data?.AccessToken, new CookieOptions
                 {
                     HttpOnly = true,
                     SameSite = SameSiteMode.Lax,
                     Expires = DateTimeOffset.UtcNow.AddDays(7)
                 });
 
-                if (!string.IsNullOrEmpty(model.RefreshToken))
+                if (!string.IsNullOrEmpty(model.Data?.RefreshToken))
                 {
-                    context.Response.Cookies.Append("pos_refresh", model.RefreshToken, new CookieOptions
+                    context.Response.Cookies.Append("pos_refresh", model.Data?.RefreshToken, new CookieOptions
                     {
                         HttpOnly = true,
                         SameSite = SameSiteMode.Lax,
@@ -151,7 +151,7 @@ public class AuthHeaderHandler : DelegatingHandler
                     });
                 }
 
-                return model.AccessToken;
+                return model.Data?.AccessToken;
             }
 
             ClearAuthCookies(context);

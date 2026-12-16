@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using BookStorePOS.Shared.Models.Common;
 
 namespace BookStorePOS.Shared.Models.Auth;
@@ -9,7 +10,7 @@ public class LoginRequestModel
     public string Password { get; set; } = string.Empty;
 }
 
-public class LoginResponseModel : Result<string?>
+public class AuthDataModel
 {
     public int UserId { get; set; }
     public string AccessToken { get; set; } = string.Empty;
@@ -20,3 +21,6 @@ public class LoginResponseModel : Result<string?>
     public List<string> Permissions { get; set; } = new();
 }
 
+public class LoginResponseModel : Result<AuthDataModel>
+{
+}

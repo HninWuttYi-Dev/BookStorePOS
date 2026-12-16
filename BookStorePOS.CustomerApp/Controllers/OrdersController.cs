@@ -56,18 +56,18 @@ namespace BookStorePOS.CustomerApp.Controllers
                 {
                     var jsonString = await httpResponse.Content.ReadAsStringAsync();
                     var model = JsonConvert.DeserializeObject<RefreshTokenResponseModel>(jsonString);
-                    if (model != null && model.IsSuccess && !string.IsNullOrEmpty(model.AccessToken))
+                    if (model != null && model.IsSuccess && !string.IsNullOrEmpty(model.Data?.AccessToken))
                     {
-                        Response.Cookies.Append("customer_token", model.AccessToken, new CookieOptions
+                        Response.Cookies.Append("customer_token", model.Data?.AccessToken, new CookieOptions
                         {
                             HttpOnly = true,
                             SameSite = SameSiteMode.Lax,
                             Expires = DateTimeOffset.UtcNow.AddMinutes(15)
                         });
 
-                        if (!string.IsNullOrEmpty(model.RefreshToken))
+                        if (!string.IsNullOrEmpty(model.Data?.RefreshToken))
                         {
-                            Response.Cookies.Append("customer_refresh", model.RefreshToken, new CookieOptions
+                            Response.Cookies.Append("customer_refresh", model.Data?.RefreshToken, new CookieOptions
                             {
                                 HttpOnly = true,
                                 SameSite = SameSiteMode.Lax,
@@ -76,7 +76,7 @@ namespace BookStorePOS.CustomerApp.Controllers
                         }
 
                         _logger.LogInformation("OrdersController => Token auto-refreshed successfully");
-                        return model.AccessToken;
+                        return model.Data?.AccessToken;
                     }
                 }
             }

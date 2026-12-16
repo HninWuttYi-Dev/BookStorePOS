@@ -84,26 +84,27 @@ namespace BookStorePOS.CustomerApp.Controllers
                 var model = JsonConvert.DeserializeObject<LoginResponseModel>(jsonString)
                     ?? new LoginResponseModel { IsSuccess = false, Message = "Unexpected server response." };
 
-                if (model.IsSuccess && !string.IsNullOrEmpty(model.AccessToken))
+                if (model.IsSuccess && model.Data != null && !string.IsNullOrEmpty(model.Data.AccessToken))
                 {
-                    string displayUser = !string.IsNullOrWhiteSpace(model.FullName) 
-                        ? model.FullName 
-                        : (!string.IsNullOrWhiteSpace(model.Username) ? model.Username : rawIdentifier);
+                    var data = model.Data;
+                    string displayUser = !string.IsNullOrWhiteSpace(data.FullName) 
+                        ? data.FullName 
+                        : (!string.IsNullOrWhiteSpace(data.Username) ? data.Username : rawIdentifier);
 
                     try { displayUser = Uri.UnescapeDataString(displayUser); } catch { }
 
                     _logger.LogInformation("Customer Login => Login successful for: {DisplayUser}", displayUser);
 
-                    Response.Cookies.Append("customer_token", model.AccessToken, new CookieOptions
+                    Response.Cookies.Append("customer_token", data.AccessToken, new CookieOptions
                     {
                         HttpOnly = true,
                         SameSite = SameSiteMode.Lax,
                         Expires = DateTimeOffset.UtcNow.AddMinutes(15)
                     });
 
-                    if (!string.IsNullOrEmpty(model.RefreshToken))
+                    if (!string.IsNullOrEmpty(data.RefreshToken))
                     {
-                        Response.Cookies.Append("customer_refresh", model.RefreshToken, new CookieOptions
+                        Response.Cookies.Append("customer_refresh", data.RefreshToken, new CookieOptions
                         {
                             HttpOnly = true,
                             SameSite = SameSiteMode.Lax,
@@ -118,9 +119,9 @@ namespace BookStorePOS.CustomerApp.Controllers
                         Expires = DateTimeOffset.UtcNow.AddDays(7)
                     });
 
-                    if (model.UserId > 0)
+                    if (data.UserId > 0)
                     {
-                        Response.Cookies.Append("customer_user_id", model.UserId.ToString(), new CookieOptions
+                        Response.Cookies.Append("customer_user_id", data.UserId.ToString(), new CookieOptions
                         {
                             HttpOnly = false,
                             SameSite = SameSiteMode.Lax,
@@ -197,28 +198,29 @@ namespace BookStorePOS.CustomerApp.Controllers
                 var model = JsonConvert.DeserializeObject<RegisterResponseModel>(jsonString)
                     ?? new RegisterResponseModel { IsSuccess = false, Message = "Unexpected server response." };
 
-                if (model.IsSuccess && !string.IsNullOrEmpty(model.AccessToken))
+                if (model.IsSuccess && model.Data != null && !string.IsNullOrEmpty(model.Data.AccessToken))
                 {
-                    string displayUser = !string.IsNullOrWhiteSpace(model.FullName)
-                        ? model.FullName
+                    var data = model.Data;
+                    string displayUser = !string.IsNullOrWhiteSpace(data.FullName)
+                        ? data.FullName
                         : (!string.IsNullOrWhiteSpace(requestModel.FullName)
                             ? requestModel.FullName
-                            : (!string.IsNullOrWhiteSpace(model.Username) ? model.Username : requestModel.Username));
+                            : (!string.IsNullOrWhiteSpace(data.Username) ? data.Username : requestModel.Username));
 
                     try { displayUser = Uri.UnescapeDataString(displayUser); } catch { }
 
                     _logger.LogInformation("Customer Register => Registration successful for: {DisplayUser}", displayUser);
 
-                    Response.Cookies.Append("customer_token", model.AccessToken, new CookieOptions
+                    Response.Cookies.Append("customer_token", data.AccessToken, new CookieOptions
                     {
                         HttpOnly = true,
                         SameSite = SameSiteMode.Lax,
                         Expires = DateTimeOffset.UtcNow.AddMinutes(15)
                     });
 
-                    if (!string.IsNullOrEmpty(model.RefreshToken))
+                    if (!string.IsNullOrEmpty(data.RefreshToken))
                     {
-                        Response.Cookies.Append("customer_refresh", model.RefreshToken, new CookieOptions
+                        Response.Cookies.Append("customer_refresh", data.RefreshToken, new CookieOptions
                         {
                             HttpOnly = true,
                             SameSite = SameSiteMode.Lax,
@@ -233,9 +235,9 @@ namespace BookStorePOS.CustomerApp.Controllers
                         Expires = DateTimeOffset.UtcNow.AddDays(7)
                     });
 
-                    if (model.UserId > 0)
+                    if (data.UserId > 0)
                     {
-                        Response.Cookies.Append("customer_user_id", model.UserId.ToString(), new CookieOptions
+                        Response.Cookies.Append("customer_user_id", data.UserId.ToString(), new CookieOptions
                         {
                             HttpOnly = false,
                             SameSite = SameSiteMode.Lax,
@@ -287,18 +289,18 @@ namespace BookStorePOS.CustomerApp.Controllers
                 var model = JsonConvert.DeserializeObject<RefreshTokenResponseModel>(jsonString)
                     ?? new RefreshTokenResponseModel { IsSuccess = false, Message = "Unexpected server response." };
 
-                if (model.IsSuccess && !string.IsNullOrEmpty(model.AccessToken))
+                if (model.IsSuccess && !string.IsNullOrEmpty(model.Data?.AccessToken))
                 {
-                    Response.Cookies.Append("customer_token", model.AccessToken, new CookieOptions
+                    Response.Cookies.Append("customer_token", model.Data?.AccessToken, new CookieOptions
                     {
                         HttpOnly = true,
                         SameSite = SameSiteMode.Lax,
                         Expires = DateTimeOffset.UtcNow.AddMinutes(15)
                     });
 
-                    if (!string.IsNullOrEmpty(model.RefreshToken))
+                    if (!string.IsNullOrEmpty(model.Data?.RefreshToken))
                     {
-                        Response.Cookies.Append("customer_refresh", model.RefreshToken, new CookieOptions
+                        Response.Cookies.Append("customer_refresh", model.Data?.RefreshToken, new CookieOptions
                         {
                             HttpOnly = true,
                             SameSite = SameSiteMode.Lax,
@@ -306,7 +308,7 @@ namespace BookStorePOS.CustomerApp.Controllers
                         });
                     }
 
-                    _logger.LogInformation("Customer Refresh => Token refreshed successfully for: {Username}", model.Username);
+                    _logger.LogInformation("Customer Refresh => Token refreshed successfully for: {Username}", model.Data?.Username);
                 }
 
                 return Json(model);

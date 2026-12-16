@@ -9,7 +9,7 @@ public interface IAuthService
     Task<LoginResponseModel> LoginAsync(LoginRequestModel request);
     Task<RegisterResponseModel> RegisterCustomerAsync(RegisterRequestModel request);
     Task<RefreshTokenResponseModel> RefreshTokenAsync(RefreshTokenRequestModel request);
-    Task<Result> LogoutAsync(string? refreshToken);
+    Task<Result> LogoutAsync(LogoutRequestModel request);
     Task<ForgotPasswordResponseModel> ForgotPasswordAsync(ForgotPasswordRequestModel request);
     Task<ResetPasswordResponseModel> ResetPasswordAsync(ResetPasswordRequestModel request);
 }

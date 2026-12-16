@@ -21,7 +21,6 @@ public class AuthController : BaseController
     }
 
     [HttpPost("login")]
-    [AllowAnonymous]
     public async Task<IActionResult> Login([FromBody] LoginRequestModel request)
     {
         _logger.LogInformation("Login => Received login request for identifier: {Identifier}", !string.IsNullOrWhiteSpace(request.Phone) ? request.Phone : request.Username);
@@ -30,7 +29,6 @@ public class AuthController : BaseController
     }
 
     [HttpPost("register")]
-    [AllowAnonymous]
     public async Task<IActionResult> Register([FromBody] RegisterRequestModel request)
     {
         _logger.LogInformation("Register => Received registration request for username: {Username}", request.Username);
@@ -39,7 +37,6 @@ public class AuthController : BaseController
     }
 
     [HttpPost("refresh")]
-    [AllowAnonymous]
     public async Task<IActionResult> Refresh([FromBody] RefreshTokenRequestModel request)
     {
         _logger.LogInformation("Refresh => Received token refresh request");
@@ -48,16 +45,14 @@ public class AuthController : BaseController
     }
 
     [HttpPost("logout")]
-    [AllowAnonymous]
-    public async Task<IActionResult> Logout([FromBody] LogoutRequestModel? request)
+    public async Task<IActionResult> Logout([FromBody] LogoutRequestModel request)
     {
         _logger.LogInformation("Logout => Received logout revocation request");
-        var response = await _authService.LogoutAsync(request?.RefreshToken);
+        var response = await _authService.LogoutAsync(request);
         return ExecuteResult(response);
     }
 
     [HttpPost("forgot-password")]
-    [AllowAnonymous]
     public async Task<IActionResult> ForgotPassword([FromBody] ForgotPasswordRequestModel request)
     {
         _logger.LogInformation("ForgotPassword => Received request for phone: {Phone}", request.Phone);
@@ -66,7 +61,6 @@ public class AuthController : BaseController
     }
 
     [HttpPost("reset-password")]
-    [AllowAnonymous]
     public async Task<IActionResult> ResetPassword([FromBody] ResetPasswordRequestModel request)
     {
         _logger.LogInformation("ResetPassword => Received reset request for phone: {Phone}", request.Phone);
