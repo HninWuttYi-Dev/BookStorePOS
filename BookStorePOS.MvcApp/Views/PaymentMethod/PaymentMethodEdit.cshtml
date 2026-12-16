@@ -1,0 +1,121 @@
+@model BookStorePOS.Shared.Models.PaymentMethod.PaymentMethodModel
+@{
+    ViewData["Title"] = "Edit " + Model.PaymentName;
+}
+
+<div class="max-w-2xl mx-auto w-full">
+    <div class="mb-8 flex items-center">
+        <a href="/PaymentMethod" class="mr-4 p-2 text-slate-400 hover:text-[#9F54A6] hover:bg-[#F6DFFB] rounded-full transition-colors flex-shrink-0" title="Back to Payment Methods">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
+        </a>
+        <div>
+            <div class="flex items-center gap-2 text-sm text-slate-500 mb-1">
+                <a href="/PaymentMethod" class="hover:text-[#9F54A6] transition-colors">Payment Methods</a>
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
+                <span class="text-slate-900 font-medium">Edit</span>
+            </div>
+            <h1 class="text-3xl font-bold text-slate-900 tracking-tight">Edit @Model.PaymentName</h1>
+        </div>
+    </div>
+
+    <div class="bg-white rounded-2xl shadow-[0_4px_24px_-4px_rgba(184,117,194,0.06)] border border-[#F3E2F6] overflow-hidden">
+        <form id="editPaymentForm" novalidate class="p-6 md:p-8 space-y-5">
+            <input type="hidden" id="editPaymentId" value="@Model.PaymentMethodId" />
+            <div id="editPaymentError" class="hidden p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-700"></div>
+
+            <div>
+                <label for="editAccountName" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Account Holder Name <span class="text-rose-500">*</span></label>
+                <input type="text" id="editAccountName" value="@Model.AccountName" class="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#CE8FD4] focus:border-[#9F54A6] transition-all" placeholder="e.g. Hnin Wutt Yi" />
+                <span class="text-red-500 text-xs mt-1 hidden error-msg" id="editAccountNameError">Account Holder Name is required.</span>
+            </div>
+
+            <div>
+                <label for="editAccountNumber" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Account / Phone Number <span class="text-rose-500">*</span></label>
+                <input type="text" id="editAccountNumber" value="@Model.AccountNumber" class="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[#CE8FD4] focus:border-[#9F54A6] transition-all" placeholder="e.g. 09 789 456 123" />
+                <span class="text-red-500 text-xs mt-1 hidden error-msg" id="editAccountNumberError">Account / Phone Number is required.</span>
+            </div>
+
+            <div>
+                <label for="editDescription" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Customer Instructions / Description</label>
+                <textarea id="editDescription" rows="3" class="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#CE8FD4] focus:border-[#9F54A6] transition-all" placeholder="Add any instructions for customer payment transfers...">@Model.Description</textarea>
+            </div>
+
+            <div class="flex gap-4 pt-4 border-t border-slate-100 justify-end">
+                <a href="/PaymentMethod" class="px-6 py-2.5 bg-slate-100 text-slate-700 font-semibold rounded-xl hover:bg-slate-200 transition-colors flex items-center justify-center min-w-[120px]">
+                    Cancel
+                </a>
+                <button type="submit" id="btnSaveEdit" class="px-6 py-2.5 bg-[#9F54A6] text-white font-semibold rounded-xl hover:bg-[#873693] transition-colors shadow-sm flex items-center justify-center min-w-[140px] cursor-pointer">
+                    Save Changes
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+    $(document).ready(function() {
+        $('#editAccountName').on('input', function() {
+            $(this).removeClass('border-red-500 focus:ring-red-500/50 focus:border-red-500');
+            $('#editAccountNameError').addClass('hidden');
+        });
+        $('#editAccountNumber').on('input', function() {
+            $(this).removeClass('border-red-500 focus:ring-red-500/50 focus:border-red-500');
+            $('#editAccountNumberError').addClass('hidden');
+        });
+
+        $('#editPaymentForm').on('submit', function(e) {
+            e.preventDefault();
+            const accountName = $('#editAccountName').val().trim();
+            const accountNumber = $('#editAccountNumber').val().trim();
+            let hasError = false;
+
+            if (!accountName) {
+                $('#editAccountNameError').removeClass('hidden');
+                $('#editAccountName').addClass('border-red-500 focus:ring-red-500/50 focus:border-red-500');
+                hasError = true;
+            }
+            if (!accountNumber) {
+                $('#editAccountNumberError').removeClass('hidden');
+                $('#editAccountNumber').addClass('border-red-500 focus:ring-red-500/50 focus:border-red-500');
+                hasError = true;
+            }
+            if (hasError) return;
+
+            const id = parseInt($('#editPaymentId').val(), 10);
+            const btn = $('#btnSaveEdit');
+            const errBox = $('#editPaymentError');
+            errBox.addClass('hidden').text('');
+            btn.prop('disabled', true).addClass('opacity-50 cursor-not-allowed').text('Saving...');
+
+            $.ajax({
+                type: 'POST',
+                url: '/PaymentMethod/UpdateSave/' + id,
+                contentType: 'application/json',
+                data: JSON.stringify({
+                    paymentMethodId: id,
+                    accountName: $('#editAccountName').val().trim(),
+                    accountNumber: $('#editAccountNumber').val().trim(),
+                    description: $('#editDescription').val().trim()
+                }),
+                success: function(res) {
+                    const isSuccess = res && (res.isSuccess === true || res.IsSuccess === true);
+                    if (isSuccess) {
+                        btn.text('Saved!');
+                        window.location.href = '/PaymentMethod';
+                    } else {
+                        const msg = res?.message || res?.Message || 'Failed to save changes.';
+                        errBox.removeClass('hidden').text(msg);
+                        btn.prop('disabled', false).removeClass('opacity-50 cursor-not-allowed').text('Save Changes');
+                    }
+                },
+                error: function(xhr) {
+                    const msg = xhr?.responseJSON?.message || 'Network error saving payment method.';
+                    errBox.removeClass('hidden').text(msg);
+                    btn.prop('disabled', false).removeClass('opacity-50 cursor-not-allowed').text('Save Changes');
+                }
+            });
+        });
+    });
+</script>
+}

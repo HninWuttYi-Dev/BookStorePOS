@@ -39,14 +39,20 @@ public class PaymentMethodModel
             return PaymentType.None;
         }
     }
-    public string LogoUrl => (PaymentCode?.Trim()) switch
+    public bool IsCod => (PaymentCode?.Replace(" ", "").Trim().ToLowerInvariant()) switch
     {
-        "KBZPay" => "/images/payments/kpay.png",
-        "WavePay" or "WAVEpay" => "/images/payments/wavepay.png",
-        "AyaPay" or "AYAPay" => "/images/payments/ayapay.png",
-        "UabPay" or "uabPay" => "/images/payments/uabpay.png",
-        "CashOnDelivery" or "COD" => "/images/payments/cod.png",
-        _ => "/images/payments/cod.png"
+        "cashondelivery" or "cod" or "cash" => true,
+        _ => false
+    };
+    public string? LogoUrl => (PaymentCode?.Replace(" ", "").Trim().ToLowerInvariant()) switch
+    {
+        "kbzpay" or "kpay" or "kp" => "/images/payments/kpay.png",
+        "wavepay" or "wave" or "wp" => "/images/payments/wavepay.png",
+        "ayapay" or "aya" => "/images/payments/ayapay.png",
+        "uabpay" or "uab" => "/images/payments/uabpay.png",
+        "cbpay" or "cb" => "/images/payments/cbpay.png",
+        "cashondelivery" or "cod" or "cash" => "/images/payments/cod.png",
+        _ => null
     };
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }

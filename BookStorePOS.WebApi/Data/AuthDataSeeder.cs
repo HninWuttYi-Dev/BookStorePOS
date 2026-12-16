@@ -51,7 +51,8 @@ public static class AuthDataSeeder
                 "Genre.View", "Genre.Create", "Genre.Update", "Genre.Delete",
                 "Author.View", "Author.Create", "Author.Update", "Author.Delete",
                 "Edition.View", "Edition.Create", "Edition.Update", "Edition.Delete",
-                "Role.View", "Role.Create", "Role.Update", "Role.Delete"
+                "Role.View", "Role.Create", "Role.Update", "Role.Delete",
+                "PaymentMethod.View", "PaymentMethod.Create", "PaymentMethod.Update", "PaymentMethod.Delete"
             };
 
             var perms = new Dictionary<string, TblPermission>();
@@ -203,6 +204,17 @@ public static class AuthDataSeeder
         catch (Exception ex)
         {
             logger.LogWarning(ex, "AuthDataSeeder => Warning: Could not auto-seed auth data at startup (DB may not be ready yet): {Message}", ex.Message);
+            if (!await db.TblPaymentMethods.AnyAsync())
+            {
+                db.TblPaymentMethods.AddRange(
+                    new TblPaymentMethod { PaymentCode = "KBZPay", PaymentName = "KBZPay", AccountName = "Hnin Wutt Yi", AccountNumber = "09 123 456 789", BadgeCode = "KBZ", BadgeBg = "#0055A5", Description = "Direct pay with KBZPay mobile wallet", IsSlipRequired = true, IsActive = true, DisplayOrder = 1, CreatedAt = DateTime.Now },
+                    new TblPaymentMethod { PaymentCode = "WavePay", PaymentName = "WavePay", AccountName = "Hnin Wutt Yi", AccountNumber = "09 987 654 321", BadgeCode = "WAVE", BadgeBg = "#FDB813", Description = "Direct pay with WavePay wallet", IsSlipRequired = true, IsActive = true, DisplayOrder = 2, CreatedAt = DateTime.Now },
+                    new TblPaymentMethod { PaymentCode = "UabPay", PaymentName = "uabpay", AccountName = "Hnin Wutt Yi", AccountNumber = "09 456 789 123", BadgeCode = "uab", BadgeBg = "#7A227D", Description = "Direct pay with uabpay digital wallet", IsSlipRequired = true, IsActive = true, DisplayOrder = 3, CreatedAt = DateTime.Now },
+                    new TblPaymentMethod { PaymentCode = "AyaPay", PaymentName = "AYA Pay", AccountName = "Hnin Wutt Yi", AccountNumber = "09 789 456 123", BadgeCode = "AYA", BadgeBg = "#E11B22", Description = "Direct pay with AYA Pay wallet or AYA Bank", IsSlipRequired = true, IsActive = true, DisplayOrder = 4, CreatedAt = DateTime.Now },
+                    new TblPaymentMethod { PaymentCode = "CashOnDelivery", PaymentName = "Cash on Delivery", AccountName = null, AccountNumber = null, BadgeCode = "COD", BadgeBg = "#059669", Description = "Pay in cash when received", IsSlipRequired = false, IsActive = true, DisplayOrder = 5, CreatedAt = DateTime.Now }
+                );
+                await db.SaveChangesAsync();
+            }
         }
     }
 }

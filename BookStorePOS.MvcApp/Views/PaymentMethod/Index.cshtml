@@ -14,11 +14,17 @@
             <h1 class="text-3xl font-extrabold text-[#18181B] tracking-tight">Payment Methods</h1>
             <p class="text-[#71717A] text-sm font-medium mt-1">Configure active payment channels, receiving phone/account numbers, and customer instructions.</p>
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex items-center gap-3">
             <span class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-[#F6DFFB] text-[#9F54A6] border border-[#ECD0F3]">
                 <span class="w-2 h-2 rounded-full bg-[#9F54A6] animate-pulse"></span>
                 <span>@methods.Count(m => m.IsActive) Active Channels</span>
             </span>
+            <a href="/PaymentMethod/Create"
+               data-permission="PaymentMethod.Create"
+               class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#9F54A6] hover:bg-[#873693] text-white text-xs font-semibold shadow-sm transition-all cursor-pointer">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+                <span>Add Payment Method</span>
+            </a>
         </div>
     </div>
 
@@ -33,15 +39,27 @@
     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         @foreach (var method in methods.OrderBy(m => m.DisplayOrder))
         {
-            var isCod = method.PaymentCode == "CashOnDelivery";
+            var isCod = method.IsCod;
             var badgeBg = !string.IsNullOrEmpty(method.BadgeBg) ? method.BadgeBg : "#9F54A6";
+            var badgeText = !string.IsNullOrEmpty(method.BadgeCode)
+                ? method.BadgeCode
+                : new string(method.PaymentName.Where(char.IsLetterOrDigit).Take(3).ToArray()).ToUpperInvariant();
 
             <div class="bg-white rounded-3xl p-6 border border-[#F3E2F6] shadow-[0_4px_24px_-4px_rgba(184,117,194,0.06)] hover:shadow-[0_8px_30px_-4px_rgba(184,117,194,0.12)] transition-all flex flex-col justify-between relative overflow-hidden" id="card-@method.PaymentMethodId">
                 <div>
                     <!-- Top Bar: Badge + Name + Active Switch -->
                     <div class="flex items-start justify-between gap-3 mb-4">
                         <div class="flex items-center gap-3.5">
-                            <img src="@method.LogoUrl" alt="@method.PaymentName" class="w-12 h-12 rounded-2xl object-contain shrink-0 shadow-xs border border-[#F3E2F6] bg-white p-1" />
+                            @if (!string.IsNullOrEmpty(method.LogoUrl))
+                            {
+                                <img src="@method.LogoUrl" alt="@method.PaymentName" class="w-12 h-12 rounded-2xl object-contain shrink-0 shadow-xs border border-[#F3E2F6] bg-white p-1" />
+                            }
+                            else
+                            {
+                                <div class="w-12 h-12 rounded-2xl flex items-center justify-center text-white font-extrabold text-xs tracking-wider shrink-0 shadow-xs" style="background-color: @badgeBg">
+                                    @badgeText
+                                </div>
+                            }
                             <div>
                                 <h3 class="font-bold text-lg text-[#18181B] leading-tight">@method.PaymentName</h3>
                                 <span class="text-[11px] font-mono text-[#9C8EA4] uppercase tracking-wider">@method.PaymentCode</span>
@@ -100,12 +118,12 @@
 
                     @if (!isCod)
                     {
-                        <button type="button" 
-                                onclick="window.openEditPaymentModal(@method.PaymentMethodId, '@Html.Raw(Html.Encode(method.PaymentName))', '@Html.Raw(Html.Encode(method.AccountName ?? ""))', '@Html.Raw(Html.Encode(method.AccountNumber ?? ""))', '@Html.Raw(Html.Encode(method.Description ?? ""))')"
-                                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-[#9F54A6] hover:bg-[#F6DFFB] transition-colors cursor-pointer">
+                        <a href="/PaymentMethod/Edit/@method.PaymentMethodId"
+                           data-permission="PaymentMethod.Update"
+                           class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-[#9F54A6] hover:bg-[#F6DFFB] transition-colors cursor-pointer">
                             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
                             <span>Edit Account</span>
-                        </button>
+                        </a>
                     }
                 </div>
             </div>
@@ -161,13 +179,80 @@
     </div>
 </dialog>
 
+<!-- Create Payment Method Modal -->
+<dialog id="createPaymentModal" class="m-auto rounded-3xl p-0 border border-[#F3E2F6] bg-white shadow-2xl backdrop:bg-slate-900/50 backdrop:backdrop-blur-sm max-w-lg w-[92%] sm:w-full transition-all overflow-hidden">
+    <div class="p-6 sm:p-8 relative font-body">
+        <button type="button" onclick="window.closeCreatePaymentModal()" class="absolute top-5 right-5 text-slate-400 hover:text-slate-600 p-1.5 rounded-xl hover:bg-slate-100 transition-colors cursor-pointer">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+
+        <div class="flex items-center gap-3 mb-6">
+            <div class="w-10 h-10 rounded-2xl bg-[#F6DFFB] text-[#9F54A6] flex items-center justify-center shrink-0">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+            </div>
+            <div>
+                <h3 class="text-xl font-bold text-[#18181B]">Add Payment Method</h3>
+                <p class="text-xs text-[#71717A]">Create a new payment channel for customer checkout.</p>
+            </div>
+        </div>
+
+        <form id="createPaymentForm" onsubmit="window.saveNewPaymentMethod(event)" class="space-y-4">
+            <div id="createPaymentError" class="hidden p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-700"></div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Payment Code <span class="text-rose-500">*</span></label>
+                    <input type="text" id="createPaymentCode" required class="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[#CE8FD4] focus:border-[#9F54A6] transition-all" placeholder="e.g. CBPay" />
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Display Name <span class="text-rose-500">*</span></label>
+                    <input type="text" id="createPaymentName" required class="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#CE8FD4] focus:border-[#9F54A6] transition-all" placeholder="e.g. CB Pay" />
+                </div>
+            </div>
+
+            <div id="createAccountFields" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Account Holder Name</label>
+                    <input type="text" id="createAccountName" class="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#CE8FD4] focus:border-[#9F54A6] transition-all" placeholder="e.g. Hnin Wutt Yi" />
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Account / Phone Number</label>
+                    <input type="text" id="createAccountNumber" class="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[#CE8FD4] focus:border-[#9F54A6] transition-all" placeholder="e.g. 09 123 456 789" />
+                </div>
+            </div>
+
+            <div>
+                <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Customer Instructions / Description</label>
+                <textarea id="createDescription" rows="2" class="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#CE8FD4] focus:border-[#9F54A6] transition-all" placeholder="Add any instructions for customer payment transfers..."></textarea>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Display Order</label>
+                    <input type="number" id="createDisplayOrder" value="1" min="1" class="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#CE8FD4] focus:border-[#9F54A6] transition-all" />
+                </div>
+                <label class="inline-flex items-center gap-2.5 pt-5 cursor-pointer select-none">
+                    <input type="checkbox" id="createIsSlipRequired" checked class="w-4 h-4 accent-[#9F54A6] rounded" />
+                    <span class="text-xs font-semibold text-slate-700">Require Payment Slip</span>
+                </label>
+            </div>
+
+            <div class="flex gap-3 pt-3">
+                <button type="button" onclick="window.closeCreatePaymentModal()" class="w-full py-2.5 px-4 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-semibold text-sm transition-all cursor-pointer">
+                    Cancel
+                </button>
+                <button type="submit" id="btnSaveCreateModal" class="w-full py-2.5 px-4 rounded-xl bg-[#9F54A6] hover:bg-[#873693] text-white font-semibold text-sm transition-all shadow-sm cursor-pointer">
+                    Create Method
+                </button>
+            </div>
+        </form>
+    </div>
+</dialog>
+
 @section Scripts {
 <script>
-    function showToast(message, isSuccess = true) {
+    function notifyToast(message, isSuccess = true) {
         if (typeof window.showToast === 'function') {
             window.showToast(message, isSuccess);
-        } else {
-            alert(message);
         }
     }
 
@@ -185,8 +270,9 @@
             contentType: 'application/json',
             data: JSON.stringify({ paymentMethodId: id, isActive: isActive }),
             success: function(res) {
-                if (res && res.isSuccess) {
-                    showToast(res.message || `${name} status updated.`, true);
+                const isSuccess = res && (res.isSuccess === true || res.IsSuccess === true);
+                if (isSuccess) {
+                    notifyToast(res.message || res.Message || `${name} status updated.`, true);
                     if (isActive) {
                         pill.removeClass('text-slate-400').addClass('text-emerald-700');
                         pill.find('.w-1\\.5').removeClass('bg-slate-300').addClass('bg-emerald-500');
@@ -198,12 +284,12 @@
                     }
                 } else {
                     checkbox.prop('checked', !isActive);
-                    showToast(res?.message || 'Failed to update status.', false);
+                    notifyToast(res?.message || res?.Message || 'Failed to update status.', false);
                 }
             },
             error: function() {
                 checkbox.prop('checked', !isActive);
-                showToast('Network error updating payment method status.', false);
+                notifyToast('Network error updating payment method status.', false);
             }
         });
     });
@@ -247,18 +333,132 @@
             }),
             success: function(res) {
                 btn.prop('disabled', false).text('Save Changes');
-                if (res && res.isSuccess) {
-                    showToast(res.message || 'Payment method updated successfully.', true);
+                const isSuccess = res && (res.isSuccess === true || res.IsSuccess === true);
+                if (isSuccess) {
                     $('#holder-' + id).text(holder);
                     $('#number-' + id).text(number);
                     window.closeEditPaymentModal();
+                    notifyToast(res.message || res.Message || 'Payment method updated successfully.', true);
                 } else {
-                    showToast(res?.message || 'Failed to save changes.', false);
+                    notifyToast(res?.message || res?.Message || 'Failed to save changes.', false);
                 }
             },
             error: function() {
                 btn.prop('disabled', false).text('Save Changes');
-                showToast('Network error saving payment method.', false);
+                notifyToast('Network error saving payment method.', false);
+            }
+        });
+    };
+
+    function toggleCreateAccountFields() {
+        const slipRequired = $('#createIsSlipRequired').is(':checked');
+        const $fields = $('#createAccountFields');
+        if (slipRequired) {
+            $fields.removeClass('hidden');
+            $('#createAccountName, #createAccountNumber').prop('disabled', false);
+        } else {
+            $fields.addClass('hidden');
+            $('#createAccountName, #createAccountNumber').prop('disabled', true).val('');
+        }
+    }
+
+    function applySmartPaymentFormatting(source) {
+        const codeEl = document.getElementById('createPaymentCode');
+        const nameEl = document.getElementById('createPaymentName');
+        const rawInput = (source === 'code' ? codeEl.value : nameEl.value) || '';
+        const key = rawInput.replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
+
+        const presets = {
+            'kbzpay': { code: 'KBZPay', name: 'KBZ Pay', cod: false },
+            'kpay': { code: 'KBZPay', name: 'KBZ Pay', cod: false },
+            'kp': { code: 'KBZPay', name: 'KBZ Pay', cod: false },
+            'wavepay': { code: 'WavePay', name: 'Wave Pay', cod: false },
+            'wave': { code: 'WavePay', name: 'Wave Pay', cod: false },
+            'wp': { code: 'WavePay', name: 'Wave Pay', cod: false },
+            'ayapay': { code: 'AYAPay', name: 'AYA Pay', cod: false },
+            'aya': { code: 'AYAPay', name: 'AYA Pay', cod: false },
+            'uabpay': { code: 'UABPay', name: 'UAB Pay', cod: false },
+            'uab': { code: 'UABPay', name: 'UAB Pay', cod: false },
+            'cbpay': { code: 'CBPay', name: 'CB Pay', cod: false },
+            'cb': { code: 'CBPay', name: 'CB Pay', cod: false },
+            'cashondelivery': { code: 'CashOnDelivery', name: 'Cash on Delivery', cod: true },
+            'cod': { code: 'CashOnDelivery', name: 'Cash on Delivery', cod: true },
+            'cash': { code: 'CashOnDelivery', name: 'Cash on Delivery', cod: true }
+        };
+
+        const match = presets[key];
+        if (match) {
+            codeEl.value = match.code;
+            nameEl.value = match.name;
+            $('#createIsSlipRequired').prop('checked', !match.cod);
+            toggleCreateAccountFields();
+        } else if (source === 'code' && !nameEl.dataset.userEdited && rawInput.trim()) {
+            nameEl.value = rawInput.trim().replace(/\b\w/g, c => c.toUpperCase());
+        }
+    }
+
+    $('#createPaymentName').on('input', function() { this.dataset.userEdited = 'true'; });
+    $('#createPaymentCode').on('blur', function() { applySmartPaymentFormatting('code'); });
+    $('#createPaymentName').on('blur', function() { applySmartPaymentFormatting('name'); });
+    $('#createIsSlipRequired').on('change', toggleCreateAccountFields);
+
+    window.openCreatePaymentModal = function() {
+        $('#createPaymentForm')[0].reset();
+        const nameEl = document.getElementById('createPaymentName');
+        if (nameEl) delete nameEl.dataset.userEdited;
+        $('#createIsSlipRequired').prop('checked', true);
+        toggleCreateAccountFields();
+        $('#createPaymentError').addClass('hidden').text('');
+        const modal = document.getElementById('createPaymentModal');
+        if (modal) modal.showModal();
+    };
+
+    window.closeCreatePaymentModal = function() {
+        const modal = document.getElementById('createPaymentModal');
+        if (modal) modal.close();
+    };
+
+    window.saveNewPaymentMethod = function(e) {
+        e.preventDefault();
+        const btn = $('#btnSaveCreateModal');
+        const errBox = $('#createPaymentError');
+        errBox.addClass('hidden').text('');
+        btn.prop('disabled', true).text('Creating...');
+
+        $.ajax({
+            type: 'POST',
+            url: '/PaymentMethod/CreateSave',
+            contentType: 'application/json',
+            data: JSON.stringify({
+                paymentCode: $('#createPaymentCode').val().trim(),
+                paymentName: $('#createPaymentName').val().trim(),
+                accountName: $('#createAccountName').val().trim() || null,
+                accountNumber: $('#createAccountNumber').val().trim() || null,
+                description: $('#createDescription').val().trim() || null,
+                displayOrder: parseInt($('#createDisplayOrder').val(), 10) || 1,
+                isSlipRequired: $('#createIsSlipRequired').is(':checked'),
+                isActive: true
+            }),
+            success: function(res) {
+                btn.prop('disabled', false).text('Create Method');
+                const isSuccess = res && (res.isSuccess === true || res.IsSuccess === true);
+                if (isSuccess) {
+                    window.closeCreatePaymentModal();
+                    notifyToast(res.message || res.Message || 'Payment method created successfully.', true);
+                    setTimeout(function() {
+                        window.location.href = window.location.pathname;
+                    }, 400);
+                } else {
+                    const msg = res?.message || res?.Message || 'Failed to create payment method.';
+                    errBox.removeClass('hidden').text(msg);
+                    notifyToast(msg, false);
+                }
+            },
+            error: function(xhr) {
+                btn.prop('disabled', false).text('Create Method');
+                const msg = xhr?.responseJSON?.message || 'Network error creating payment method.';
+                errBox.removeClass('hidden').text(msg);
+                notifyToast(msg, false);
             }
         });
     };

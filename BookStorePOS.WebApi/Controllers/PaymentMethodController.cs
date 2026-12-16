@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using BookStorePOS.Domain.Features.PaymentMethod;
 using BookStorePOS.Shared.Models.Common;
 using BookStorePOS.Shared.Models.PaymentMethod;
+using BookStorePOS.WebApi.Filters;
 
 namespace BookStorePOS.WebApi.Controllers;
 
@@ -27,6 +28,7 @@ public class PaymentMethodController : BaseController
     /// </summary>
     [HttpGet]
     [Authorize]
+    [Permission("PaymentMethod.View")]
     public async Task<IActionResult> GetPaymentMethodsAsync([FromQuery] PaymentMethodListRequestModel requestModel)
     {
         try
@@ -63,10 +65,11 @@ public class PaymentMethodController : BaseController
     }
 
     /// <summary>
-    /// Get payment method by ID
+    /// Get payment method by ID (Admin)
     /// </summary>
     [HttpGet("{id}")]
     [Authorize]
+    [Permission("PaymentMethod.View")]
     public async Task<IActionResult> GetByIdAsync(int id)
     {
         try
@@ -82,10 +85,32 @@ public class PaymentMethodController : BaseController
     }
 
     /// <summary>
-    /// Update payment method account details (Admin)
+    /// Create payment method (Admin)
+    /// </summary>
+    [HttpPost]
+    [Authorize]
+    [Permission("PaymentMethod.Create")]
+    public async Task<IActionResult> CreatePaymentMethodAsync([FromBody] PaymentMethodCreateRequestModel requestModel)
+    {
+        try
+        {
+            _logger.LogInformation("WebApi PaymentMethod => Creating payment method {PaymentCode}", requestModel.PaymentCode);
+            var result = await _paymentMethodService.CreatePaymentMethodAsync(requestModel);
+            return ExecuteResult(result);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "WebApi PaymentMethod => Exception in CreatePaymentMethodAsync");
+            return ExecuteResult(Result<PaymentMethodModel>.SystemError("Internal Server Error: " + ex.Message));
+        }
+    }
+
+    /// <summary>
+    /// Update payment method account details and/or active status (Admin)
     /// </summary>
     [HttpPatch("{id}")]
     [Authorize]
+    [Permission("PaymentMethod.Update")]
     public async Task<IActionResult> UpdatePaymentMethodAsync(int id, [FromBody] PaymentMethodPatchRequestModel requestModel)
     {
         try
@@ -102,21 +127,22 @@ public class PaymentMethodController : BaseController
     }
 
     /// <summary>
-    /// Toggle payment method active/disabled status (Admin)
+    /// Soft-disable payment method (Admin)
     /// </summary>
-    [HttpPatch("{id}/toggle")]
+    [HttpDelete("{id}")]
     [Authorize]
-    public async Task<IActionResult> ToggleStatusAsync(int id, [FromBody] PaymentMethodToggleRequestModel requestModel)
+    [Permission("PaymentMethod.Delete")]
+    public async Task<IActionResult> DeletePaymentMethodAsync(int id)
     {
         try
         {
-            requestModel.PaymentMethodId = id;
-            var result = await _paymentMethodService.ToggleStatusAsync(requestModel);
+            _logger.LogInformation("WebApi PaymentMethod => Disabling payment method #{Id}", id);
+            var result = await _paymentMethodService.DeletePaymentMethodAsync(new PaymentMethodDeleteRequestModel { PaymentMethodId = id });
             return ExecuteResult(result);
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "WebApi PaymentMethod => Exception in ToggleStatusAsync");
+            _logger.LogError(ex, "WebApi PaymentMethod => Exception in DeletePaymentMethodAsync");
             return ExecuteResult(Result<PaymentMethodModel>.SystemError("Internal Server Error: " + ex.Message));
         }
     }

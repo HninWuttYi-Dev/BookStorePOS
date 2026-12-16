@@ -54,6 +54,42 @@ public class PaymentMethodController : Controller
         }
     }
 
+    [HttpGet]
+    [ActionName("Create")]
+    public IActionResult Create()
+    {
+        return View("PaymentMethodCreate");
+    }
+
+    [HttpGet]
+    [ActionName("Edit")]
+    public async Task<IActionResult> EditAsync(int id)
+    {
+        try
+        {
+            var client = _httpClientFactory.CreateClient("WebAPI");
+            var httpResponse = await client.GetAsync($"api/paymentmethod/{id}");
+            var jsonString = await httpResponse.Content.ReadAsStringAsync();
+            var response = JsonConvert.DeserializeObject<PaymentMethodByIdResponseModel>(jsonString);
+
+            if (response != null && response.IsSuccess && response.Data != null)
+            {
+                return View("PaymentMethodEdit", response.Data);
+            }
+
+            TempData["Message"] = response?.Message ?? "Payment method not found.";
+            TempData["isSuccess"] = false;
+            return RedirectToAction("Index");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Mvc PaymentMethod => Exception in EditAsync");
+            TempData["Message"] = "Error loading payment method: " + ex.Message;
+            TempData["isSuccess"] = false;
+            return RedirectToAction("Index");
+        }
+    }
+
     [HttpPost]
     [ActionName("ToggleStatus")]
     public async Task<IActionResult> ToggleStatusAsync(int id, [FromBody] PaymentMethodToggleRequestModel requestModel)
@@ -62,13 +98,24 @@ public class PaymentMethodController : Controller
         {
             _logger.LogInformation("Mvc PaymentMethod => Toggling status for #{Id} to {IsActive}", id, requestModel.IsActive);
             var client = _httpClientFactory.CreateClient("WebAPI");
-            var json = JsonConvert.SerializeObject(requestModel);
+            var patchRequest = new PaymentMethodPatchRequestModel
+            {
+                PaymentMethodId = id,
+                IsActive = requestModel.IsActive
+            };
+            var json = JsonConvert.SerializeObject(patchRequest);
             using var content = new StringContent(json, Encoding.UTF8, "application/json");
 
-            var httpResponse = await client.PatchAsync($"api/paymentmethod/{id}/toggle", content);
+            var httpResponse = await client.PatchAsync($"api/paymentmethod/{id}", content);
             var jsonString = await httpResponse.Content.ReadAsStringAsync();
-            var response = JsonConvert.DeserializeObject<PaymentMethodToggleResponseModel>(jsonString)
-                           ?? new PaymentMethodToggleResponseModel { IsSuccess = false, Message = "Unknown response from server." };
+            var response = JsonConvert.DeserializeObject<PaymentMethodPatchResponseModel>(jsonString)
+                           ?? new PaymentMethodPatchResponseModel { IsSuccess = false, Message = "Unknown response from server." };
+
+            if (response.IsSuccess)
+            {
+                TempData["Message"] = response.Message ?? "Payment method updated successfully.";
+                TempData["isSuccess"] = true;
+            }
 
             return Json(response);
         }
@@ -96,12 +143,49 @@ public class PaymentMethodController : Controller
             var response = JsonConvert.DeserializeObject<PaymentMethodPatchResponseModel>(jsonString)
                            ?? new PaymentMethodPatchResponseModel { IsSuccess = false, Message = "Unknown response from server." };
 
+            if (response.IsSuccess)
+            {
+                TempData["Message"] = response.Message ?? "Payment method updated successfully.";
+                TempData["isSuccess"] = true;
+            }
+
             return Json(response);
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Mvc PaymentMethod => Exception in UpdateSaveAsync");
             return Json(new PaymentMethodPatchResponseModel { IsSuccess = false, Message = "Server Error: " + ex.Message });
+        }
+    }
+
+    [HttpPost]
+    [ActionName("CreateSave")]
+    public async Task<IActionResult> CreateSaveAsync([FromBody] PaymentMethodCreateRequestModel requestModel)
+    {
+        try
+        {
+            _logger.LogInformation("Mvc PaymentMethod => Creating payment method {PaymentCode}", requestModel.PaymentCode);
+            var client = _httpClientFactory.CreateClient("WebAPI");
+            var json = JsonConvert.SerializeObject(requestModel);
+            using var content = new StringContent(json, Encoding.UTF8, "application/json");
+
+            var httpResponse = await client.PostAsync("api/paymentmethod", content);
+            var jsonString = await httpResponse.Content.ReadAsStringAsync();
+            var response = JsonConvert.DeserializeObject<PaymentMethodCreateResponseModel>(jsonString)
+                           ?? new PaymentMethodCreateResponseModel { IsSuccess = false, Message = "Unknown response from server." };
+
+            if (response.IsSuccess)
+            {
+                TempData["Message"] = response.Message ?? "Payment method created successfully.";
+                TempData["isSuccess"] = true;
+            }
+
+            return Json(response);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Mvc PaymentMethod => Exception in CreateSaveAsync");
+            return Json(new PaymentMethodCreateResponseModel { IsSuccess = false, Message = "Server Error: " + ex.Message });
         }
     }
 }

@@ -3,19 +3,8 @@
     ViewData["Title"] = "Checkout";
     string preFillName = ViewData["PreFillName"]?.ToString() ?? "";
     var paymentMethods = ViewData["PaymentMethods"] as List<PaymentMethodModel> ?? new List<PaymentMethodModel>();
-    if (!paymentMethods.Any())
-    {
-        paymentMethods = new List<PaymentMethodModel>
-        {
-            new PaymentMethodModel { PaymentCode = "KBZPay", PaymentName = "KBZPay", AccountName = "Hnin Wutt Yi", AccountNumber = "09 789 456 123", BadgeCode = "KP", BadgeBg = "#00377B", Description = "Direct KPay transfer", IsSlipRequired = true, IsActive = true, DisplayOrder = 1 },
-            new PaymentMethodModel { PaymentCode = "WavePay", PaymentName = "WavePay", AccountName = "Hnin Wutt Yi", AccountNumber = "09 789 456 123", BadgeCode = "WP", BadgeBg = "#F8A01B", Description = "Wave Money transfer", IsSlipRequired = true, IsActive = true, DisplayOrder = 2 },
-            new PaymentMethodModel { PaymentCode = "UabPay", PaymentName = "uab Pay", AccountName = "Hnin Wutt Yi", AccountNumber = "09 789 456 123", BadgeCode = "uab", BadgeBg = "#7A227D", Description = "Direct pay with uabpay digital wallet", IsSlipRequired = true, IsActive = true, DisplayOrder = 3 },
-            new PaymentMethodModel { PaymentCode = "AyaPay", PaymentName = "AYA Pay", AccountName = "Hnin Wutt Yi", AccountNumber = "09 789 456 123", BadgeCode = "AYA", BadgeBg = "#E11B22", Description = "Direct pay with AYA Pay wallet or AYA Bank", IsSlipRequired = true, IsActive = true, DisplayOrder = 4 },
-            new PaymentMethodModel { PaymentCode = "CashOnDelivery", PaymentName = "Cash on Delivery", AccountName = null, AccountNumber = null, BadgeCode = "COD", BadgeBg = "#059669", Description = "Pay in cash when received", IsSlipRequired = false, IsActive = true, DisplayOrder = 5 }
-        };
-    }
     bool isKpayAvailable = paymentMethods.Any(m => m.PaymentCode.Equals("KBZPay", StringComparison.OrdinalIgnoreCase) && m.IsActive);
-    var firstMethod = paymentMethods.FirstOrDefault(m => m.IsActive) ?? paymentMethods.First();
+    var firstMethod = paymentMethods.FirstOrDefault(m => m.IsActive) ?? paymentMethods.FirstOrDefault();
 }
 
 <div class="py-6 sm:py-10">
@@ -133,38 +122,34 @@
                     </div>
                 </div>
 
-                @if (!isKpayAvailable)
+                <!-- Payment Options Grid -->
+                @if (!paymentMethods.Any(m => m.IsActive))
                 {
-                    <!-- KBZPay Unavailable Alert Notice -->
-                    <div class="mb-5 p-4 rounded-2xl bg-amber-50/90 border border-amber-200 text-amber-900 text-xs flex items-start gap-3 shadow-2xs font-body">
-                        <div class="w-8 h-8 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0 mt-0.5">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-                        </div>
-                        <div class="flex-1">
-                            <div class="flex items-center gap-2 mb-0.5">
-                                <span class="font-bold text-sm text-amber-950">KBZPay is currently unavailable</span>
-                                <span class="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-amber-200/70 text-amber-900">Notice</span>
-                            </div>
-                            <p class="text-amber-800 leading-relaxed">
-                                Due to account limit or maintenance, KBZPay is temporarily disabled. Please choose another active payment channel below (such as <strong>WavePay</strong>, <strong>uab Pay</strong>, <strong>AYA Pay</strong>, or <strong>Cash on Delivery</strong>) to complete your order.
-                            </p>
-                        </div>
+                    <div class="mb-6 p-4 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-800 font-body">
+                        No payment methods are currently available. Please contact the store or try again later.
                     </div>
                 }
-
-                <!-- Payment Options Grid -->
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 mb-6 font-body">
                     @foreach (var method in paymentMethods.Where(m => m.IsActive).OrderBy(m => m.DisplayOrder))
                     {
-                        var isSelected = method.PaymentCode == firstMethod.PaymentCode;
-                        var isCod = method.PaymentCode == "CashOnDelivery";
+                        var isSelected = firstMethod != null && method.PaymentCode == firstMethod.PaymentCode;
+                        var isCod = method.IsCod || !method.IsSlipRequired;
                         var bg = !string.IsNullOrEmpty(method.BadgeBg) ? method.BadgeBg : "#9F54A6";
 
                         <label class="payment-method-card relative flex items-start gap-3.5 p-4 rounded-2xl border-2 cursor-pointer transition-all bg-white @(isSelected ? "border-brand-accent shadow-xs" : "border-brand-border/70 hover:border-brand-accent/60 shadow-xs")" onclick="window.selectPaymentMethod('@method.PaymentCode')">
                             <input type="radio" name="paymentMethodRadio" value="@method.PaymentCode" @(isSelected ? "checked" : "") class="mt-1 text-brand-accent focus:ring-brand-accent">
                             <div class="flex-1">
                                 <div class="flex items-center gap-2 mb-1">
-                                    <img src="@method.LogoUrl" alt="@method.PaymentName" class="w-7 h-7 rounded-lg object-contain shrink-0 shadow-2xs border border-brand-border/60 bg-white" />
+                                    @if (!string.IsNullOrEmpty(method.LogoUrl))
+                                    {
+                                        <img src="@method.LogoUrl" alt="@method.PaymentName" class="w-7 h-7 rounded-lg object-contain shrink-0 shadow-2xs border border-brand-border/60 bg-white" />
+                                    }
+                                    else
+                                    {
+                                        var bBg = !string.IsNullOrEmpty(method.BadgeBg) ? method.BadgeBg : "#9F54A6";
+                                        var bTxt = !string.IsNullOrEmpty(method.BadgeCode) ? method.BadgeCode : new string(method.PaymentName.Where(char.IsLetterOrDigit).Take(3).ToArray()).ToUpperInvariant();
+                                        <span class="w-7 h-7 rounded-lg flex items-center justify-center text-white font-bold text-[10px] shrink-0" style="background-color: @bBg">@bTxt</span>
+                                    }
                                     <span class="font-bold text-sm text-brand-ink">@method.PaymentName</span>
                                 </div>
                                 <p class="text-xs text-brand-inkLight">@(method.Description ?? (isCod ? "Pay in cash when received" : "Direct transfer"))</p>
@@ -174,17 +159,17 @@
                 </div>
 
                 <!-- Digital Wallet / Bank Transfer Instructions Box -->
-                <div id="bankInstructionsBox" class="@(firstMethod.PaymentCode == "CashOnDelivery" || !firstMethod.IsSlipRequired ? "hidden" : "") bg-white rounded-2xl border border-brand-border/80 p-5 mb-6 shadow-2xs font-body">
+                <div id="bankInstructionsBox" class="@(firstMethod == null || firstMethod.IsCod || !firstMethod.IsSlipRequired ? "hidden" : "") bg-white rounded-2xl border border-brand-border/80 p-5 mb-6 shadow-2xs font-body">
                     <div class="flex items-center justify-between mb-3">
                         <div class="flex items-center gap-2">
-                            <img id="bankBadge" src="@firstMethod.LogoUrl" alt="@firstMethod.PaymentName" class="w-8 h-8 rounded-xl object-contain shrink-0 shadow-2xs border border-brand-border/60 bg-white" />
+                            <img id="bankBadge" src="@(firstMethod?.LogoUrl ?? "")" alt="@(firstMethod?.PaymentName ?? "")" class="w-8 h-8 rounded-xl object-contain shrink-0 shadow-2xs border border-brand-border/60 bg-white" />
                             <div>
-                                <h4 id="bankNameTitle" class="text-sm font-bold text-brand-ink">@(firstMethod.PaymentName) Account Details</h4>
+                                <h4 id="bankNameTitle" class="text-sm font-bold text-brand-ink">@(firstMethod?.PaymentName ?? "") Account Details</h4>
                                 <p class="text-[11px] text-brand-inkLight">Please transfer total amount to this account</p>
                             </div>
                         </div>
                         <span id="bankHolderName" class="text-xs font-semibold text-brand-accent bg-brand-surface px-2.5 py-1 rounded-full border border-brand-border/70">
-                            @(firstMethod.AccountName ?? "Hnin Wutt Yi")
+                            @(firstMethod?.AccountName ?? "Hnin Wutt Yi")
                         </span>
                     </div>
 
@@ -192,7 +177,7 @@
                         <div class="min-w-0 pr-2">
                             <span class="text-[10px] uppercase tracking-wider font-semibold text-brand-inkLight block">Account / Phone Number</span>
                             <span id="bankAccountNumber" class="font-mono font-bold text-sm sm:text-base text-brand-ink tracking-wider block truncate">
-                                @(string.IsNullOrWhiteSpace(firstMethod.AccountNumber) ? "" : $"{firstMethod.AccountNumber} ({(firstMethod.AccountName ?? "Hnin Wutt Yi")})")
+                                @(string.IsNullOrWhiteSpace(firstMethod?.AccountNumber) ? "" : $"{firstMethod.AccountNumber} ({(firstMethod.AccountName ?? "Hnin Wutt Yi")})")
                             </span>
                         </div>
                         <button type="button" onclick="window.copyCurrentAccountNumber()" class="text-xs font-semibold text-brand-accent hover:text-brand-ink bg-white border border-brand-border/80 hover:border-brand-accent px-3 py-1.5 rounded-lg transition-all shadow-2xs flex items-center gap-1.5 cursor-pointer shrink-0">
@@ -205,7 +190,7 @@
                 </div>
 
                 <!-- Cash on Delivery Notice Box -->
-                <div id="codNoticeBox" class="@(firstMethod.PaymentCode == "CashOnDelivery" || !firstMethod.IsSlipRequired ? "" : "hidden") bg-emerald-50 border border-emerald-200 rounded-2xl p-5 mb-6 font-body">
+                <div id="codNoticeBox" class="@(firstMethod != null && (firstMethod.IsCod || !firstMethod.IsSlipRequired) ? "" : "hidden") bg-emerald-50 border border-emerald-200 rounded-2xl p-5 mb-6 font-body">
                     <div class="flex items-start gap-3">
                         <div class="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0 mt-0.5">
                             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -222,7 +207,7 @@
                 </div>
 
                 <!-- Payment Screenshot Uploader Section -->
-                <div id="slipUploadSection" class="@(firstMethod.PaymentCode == "CashOnDelivery" || !firstMethod.IsSlipRequired ? "hidden" : "") font-body">
+                <div id="slipUploadSection" class="@(firstMethod == null || firstMethod.IsCod || !firstMethod.IsSlipRequired ? "hidden" : "") font-body">
                     <div class="flex items-center justify-between mb-1.5">
                         <label class="block text-xs font-bold text-brand-ink uppercase tracking-wider">
                             Attach Payment Screenshot <span class="text-brand-danger">*</span>
@@ -447,13 +432,13 @@
 
     const CART_KEY = 'customer_cart';
     let isSubmittingOrder = false;
-    let selectedPaymentMethod = '@firstMethod.PaymentCode';
+    let selectedPaymentMethod = '@(firstMethod?.PaymentCode ?? "")';
     let selectedSlipFile = null;
 
     const PAYMENT_ACCOUNTS = {
         @foreach (var method in paymentMethods.Where(m => m.IsActive))
         {
-            var isCod = method.PaymentCode == "CashOnDelivery" || !method.IsSlipRequired;
+            var isCod = method.IsCod || !method.IsSlipRequired;
             <text>
         '@method.PaymentCode': {
             name: '@(method.PaymentName) Account Details',
@@ -553,12 +538,12 @@
         });
 
         const info = PAYMENT_ACCOUNTS[method] || {};
-        const isSlipRequired = info.isSlipRequired !== false && method !== 'CashOnDelivery';
+        const isSlipRequired = info.isSlipRequired !== false;
 
         // Update Review summary label
         const revPayment = document.getElementById('checkoutReviewPaymentMethod');
         if (revPayment) {
-            revPayment.textContent = method === 'CashOnDelivery' ? 'Cash on Delivery' : (info.name ? info.name.replace(' Account Details', '') : method);
+            revPayment.textContent = info.displayName || (info.name ? info.name.replace(' Account Details', '') : method);
         }
 
         const bankBox = document.getElementById('bankInstructionsBox');
@@ -772,7 +757,7 @@
 
         // 4. Payment Slip (if required)
         const currentMethodInfo = PAYMENT_ACCOUNTS[selectedPaymentMethod] || {};
-        const isSlipReq = currentMethodInfo.isSlipRequired !== false && selectedPaymentMethod !== 'CashOnDelivery';
+        const isSlipReq = currentMethodInfo.isSlipRequired !== false;
         if (isSlipReq) {
             if (!selectedSlipFile) {
                 isValid = false;
@@ -819,10 +804,10 @@
         if (modalName) modalName.textContent = name;
         if (modalPhone) modalPhone.textContent = phone;
         if (modalAddress) modalAddress.textContent = address;
-        if (modalPayment) modalPayment.textContent = selectedPaymentMethod === 'CashOnDelivery' ? 'Cash on Delivery' : selectedPaymentMethod;
+        if (modalPayment) modalPayment.textContent = currentMethodInfo.displayName || selectedPaymentMethod;
 
         const currentMethodInfo = PAYMENT_ACCOUNTS[selectedPaymentMethod] || {};
-        const isSlipReq = currentMethodInfo.isSlipRequired !== false && selectedPaymentMethod !== 'CashOnDelivery';
+        const isSlipReq = currentMethodInfo.isSlipRequired !== false;
 
         if (!isSlipReq) {
             if (modalSlipRow) modalSlipRow.classList.add('hidden');

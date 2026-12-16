@@ -9,6 +9,10 @@ public class PaymentMethodPatchRequestModel
     public string? AccountNumber { get; set; }
     public string? Description { get; set; }
     public bool? IsActive { get; set; }
+    public bool? IsSlipRequired { get; set; }
+    public int? DisplayOrder { get; set; }
+    public string? BadgeCode { get; set; }
+    public string? BadgeBg { get; set; }
 }
 
 public class PaymentMethodPatchResponseModel : Result<PaymentMethodModel>

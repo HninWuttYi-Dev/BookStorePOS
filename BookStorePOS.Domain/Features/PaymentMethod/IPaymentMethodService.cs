@@ -8,6 +8,7 @@ public interface IPaymentMethodService
     Task<PaymentMethodListResponseModel> GetPaymentMethodsAsync(PaymentMethodListRequestModel requestModel);
     Task<PaymentMethodActiveListResponseModel> GetActivePaymentMethodsAsync(PaymentMethodActiveListRequestModel requestModel);
     Task<PaymentMethodByIdResponseModel> GetPaymentMethodByIdAsync(PaymentMethodByIdRequestModel requestModel);
+    Task<PaymentMethodCreateResponseModel> CreatePaymentMethodAsync(PaymentMethodCreateRequestModel requestModel);
     Task<PaymentMethodPatchResponseModel> UpdatePaymentMethodAsync(PaymentMethodPatchRequestModel requestModel);
-    Task<PaymentMethodToggleResponseModel> ToggleStatusAsync(PaymentMethodToggleRequestModel requestModel);
+    Task<PaymentMethodDeleteResponseModel> DeletePaymentMethodAsync(PaymentMethodDeleteRequestModel requestModel);
 }
