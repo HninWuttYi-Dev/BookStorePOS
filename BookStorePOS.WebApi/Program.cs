@@ -12,6 +12,7 @@ using BookStorePOS.Domain.Features.Role;
 using BookStorePOS.Domain.Features.PaymentMethod;
 using BookStorePOS.WebApi.Data;
 using BookStorePOS.WebApi.Hubs;
+using BookStorePOS.WebApi.Middlewares;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -67,6 +68,45 @@ builder.Services.AddAuthentication(options =>
             Encoding.UTF8.GetBytes(jwtKey)
         )
     };
+
+    options.Events = new JwtBearerEvents
+    {
+        OnChallenge = async context =>
+        {
+            context.HandleResponse();
+            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            context.Response.ContentType = "application/json";
+
+            await context.Response.WriteAsJsonAsync(new BookStorePOS.Shared.Models.Common.ApiErrorResponse
+            {
+                IsSuccess = false,
+                IsFailure = true,
+                Message = "Unauthorized. Please login and provide a valid access token.",
+                Error = new BookStorePOS.Shared.Models.Common.ApiErrorDetail
+                {
+                    StatusCode = StatusCodes.Status401Unauthorized,
+                    IsOperational = true
+                }
+            });
+        },
+        OnForbidden = async context =>
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            context.Response.ContentType = "application/json";
+
+            await context.Response.WriteAsJsonAsync(new BookStorePOS.Shared.Models.Common.ApiErrorResponse
+            {
+                IsSuccess = false,
+                IsFailure = true,
+                Message = "Forbidden. You do not have permission to access this resource.",
+                Error = new BookStorePOS.Shared.Models.Common.ApiErrorDetail
+                {
+                    StatusCode = StatusCodes.Status403Forbidden,
+                    IsOperational = true
+                }
+            });
+        }
+    };
 });
 
 builder.Services.AddScoped<Microsoft.AspNetCore.Identity.IPasswordHasher<TblUser>, Microsoft.AspNetCore.Identity.PasswordHasher<TblUser>>();
@@ -85,6 +125,8 @@ builder.Services.AddScoped<IFileStorageService, R2FileStorageService>();
 builder.Services.AddScoped<IPaymentMethodService, PaymentMethodService>();
 
 var app = builder.Build();
+
+app.UseGlobalExceptionMiddleware();
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())

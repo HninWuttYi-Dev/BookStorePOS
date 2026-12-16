@@ -2,6 +2,8 @@ using System.Linq;
 using System.Security.Claims;
 using System.Threading.Tasks;
 using BookStorePOS.Database.AppDbContextModels;
+using BookStorePOS.Shared.Models.Common;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.EntityFrameworkCore;
@@ -78,7 +80,18 @@ public class PermissionFilter : IAsyncAuthorizationFilter
 
         if (!hasPermission)
         {
-            context.Result = new ForbidResult();
+            context.Result = new ObjectResult(new ApiErrorResponse
+            {
+                Message = "Forbidden: You do not have permission to access this resource.",
+                Error = new ApiErrorDetail
+                {
+                    StatusCode = StatusCodes.Status403Forbidden,
+                    IsOperational = true
+                }
+            })
+            {
+                StatusCode = StatusCodes.Status403Forbidden
+            };
         }
     }
 }

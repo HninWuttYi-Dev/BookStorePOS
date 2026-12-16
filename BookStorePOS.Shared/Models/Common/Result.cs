@@ -1,4 +1,5 @@
 using System;
+using System.Text.Json.Serialization;
 
 namespace BookStorePOS.Shared.Models.Common;
 
@@ -38,7 +39,8 @@ public class Result<T>
 
     public string Message { get; set; } = string.Empty;
 
-    public string ErrorMessage => Message;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ErrorMessage => IsSuccess ? null : Message;
 
     public T? Data { get; set; }
 
