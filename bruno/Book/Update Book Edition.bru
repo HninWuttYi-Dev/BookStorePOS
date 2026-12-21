@@ -1,0 +1,22 @@
+meta {
+  name: Update Book Edition
+  type: http
+  seq: 11
+}
+
+patch {
+  url: {{baseUrl}}/api/Book/1/edition/1
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "price": 17.99,
+    "stockQuantity": 25
+  }
+}

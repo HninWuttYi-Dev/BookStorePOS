@@ -1,0 +1,9 @@
+{
+  "version": "1",
+  "name": "BookStorePOS",
+  "type": "collection",
+  "ignore": [
+    "node_modules",
+    ".git"
+  ]
+}

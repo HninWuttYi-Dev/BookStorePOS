@@ -1,0 +1,21 @@
+meta {
+  name: Create Genre
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/api/Genre
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "genreName": "Science Fiction"
+  }
+}

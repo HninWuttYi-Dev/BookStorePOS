@@ -1,0 +1,22 @@
+meta {
+  name: Create Payment Method
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/api/PaymentMethod
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "name": "KBZPay",
+    "isActive": true
+  }
+}

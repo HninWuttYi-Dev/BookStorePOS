@@ -1,0 +1,23 @@
+meta {
+  name: Claim Reward
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/api/loyalty/claim
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "externalUserId": "123",
+    "rewardId": "reward-001",
+    "referenceId": "redeem-001"
+  }
+}

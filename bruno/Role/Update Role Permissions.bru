@@ -1,0 +1,21 @@
+meta {
+  name: Update Role Permissions
+  type: http
+  seq: 6
+}
+
+put {
+  url: {{baseUrl}}/api/role/1/permissions
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "permissionIds": [1, 2, 3]
+  }
+}

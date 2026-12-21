@@ -1,0 +1,15 @@
+meta {
+  name: Get Order Summary
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/api/Order/summary
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}

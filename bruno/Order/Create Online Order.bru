@@ -1,0 +1,32 @@
+meta {
+  name: Create Online Order
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/api/Order/online
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "customerId": 123,
+    "customerName": "Alex Rivera",
+    "customerPhone": "09912345678",
+    "shippingAddress": "Yangon",
+    "notes": "Online test order",
+    "paymentMethod": "KBZPay",
+    "items": [
+      {
+        "bookEditionId": 1,
+        "quantity": 2
+      }
+    ]
+  }
+}

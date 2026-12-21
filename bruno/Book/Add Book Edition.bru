@@ -1,0 +1,24 @@
+meta {
+  name: Add Book Edition
+  type: http
+  seq: 10
+}
+
+post {
+  url: {{baseUrl}}/api/Book/1/edition
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "editionId": 1,
+    "price": 15.99,
+    "stockQuantity": 20,
+    "isbn": "978-0451524935"
+  }
+}

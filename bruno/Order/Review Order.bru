@@ -1,0 +1,22 @@
+meta {
+  name: Review Order
+  type: http
+  seq: 10
+}
+
+post {
+  url: {{baseUrl}}/api/Order/1/review
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "isApproved": true,
+    "notes": "Payment verified"
+  }
+}

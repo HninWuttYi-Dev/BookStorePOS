@@ -1,0 +1,15 @@
+meta {
+  name: Get Top Sellers
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{baseUrl}}/api/Order/top-sellers
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}

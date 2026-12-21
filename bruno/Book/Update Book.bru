@@ -1,0 +1,22 @@
+meta {
+  name: Update Book
+  type: http
+  seq: 8
+}
+
+patch {
+  url: {{baseUrl}}/api/Book/1
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "title": "1984 (Revised)",
+    "description": "Updated description"
+  }
+}

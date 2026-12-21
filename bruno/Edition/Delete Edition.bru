@@ -1,0 +1,15 @@
+meta {
+  name: Delete Edition
+  type: http
+  seq: 5
+}
+
+delete {
+  url: {{baseUrl}}/api/Edition/1
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}

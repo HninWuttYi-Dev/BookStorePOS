@@ -1,0 +1,25 @@
+meta {
+  name: Award Points
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/api/loyalty/award
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "externalUserId": "123",
+    "fullName": "Alex Rivera",
+    "eventKey": "PURCHASE",
+    "customerAmount": 750,
+    "referenceId": "order-bruno-1"
+  }
+}

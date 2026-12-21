@@ -1,0 +1,23 @@
+meta {
+  name: Send Announcement
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/api/Announcement
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "title": "Holiday Sale",
+    "content": "20% off all fiction books this weekend!",
+    "targetAudience": null
+  }
+}

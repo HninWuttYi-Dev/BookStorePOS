@@ -1,0 +1,24 @@
+meta {
+  name: Create Book
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/api/Book
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "title": "1984",
+    "authorId": 1,
+    "genreId": 1,
+    "description": "Dystopian novel"
+  }
+}

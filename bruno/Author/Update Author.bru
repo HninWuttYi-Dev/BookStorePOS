@@ -1,0 +1,21 @@
+meta {
+  name: Update Author
+  type: http
+  seq: 5
+}
+
+patch {
+  url: {{baseUrl}}/api/Author/1
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "authorName": "George Orwell (Updated)"
+  }
+}

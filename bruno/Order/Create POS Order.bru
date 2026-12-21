@@ -1,0 +1,32 @@
+meta {
+  name: Create POS Order
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/api/Order
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "items": [
+      {
+        "bookEditionId": 1,
+        "quantity": 2
+      }
+    ],
+    "customerId": 123,
+    "customerName": "Alex Rivera",
+    "customerPhone": "09912345678",
+    "notes": "POS test order",
+    "cashierName": "Cashier 1",
+    "orderSource": "POS"
+  }
+}

@@ -1,0 +1,15 @@
+meta {
+  name: Get Active Rewards
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{baseUrl}}/api/loyalty/rewards
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}

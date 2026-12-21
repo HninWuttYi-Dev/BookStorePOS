@@ -1,0 +1,11 @@
+meta {
+  name: Get Genres
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/api/Genre?page=1&limit=10
+  body: none
+  auth: none
+}

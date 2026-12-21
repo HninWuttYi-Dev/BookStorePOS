@@ -1,0 +1,21 @@
+meta {
+  name: Update Loyalty Settings
+  type: http
+  seq: 2
+}
+
+patch {
+  url: {{baseUrl}}/api/loyalty/settings
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "isEnabled": true
+  }
+}
