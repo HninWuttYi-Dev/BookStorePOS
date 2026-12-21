@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using BookStorePOS.Database.AppDbContextModels;
+using BookStorePOS.Domain.Features.Loyalty;
 using BookStorePOS.Shared.Models.Common;
+using BookStorePOS.Shared.Models.Loyalty;
 using BookStorePOS.Shared.Models.Order;
 using BookStorePOS.Shared.Models.PaymentMethod;
 using Microsoft.EntityFrameworkCore;
@@ -16,15 +18,18 @@ public class OrderService : IOrderService
     private readonly AppDbContext _db;
     private readonly ILogger<OrderService> _logger;
     private readonly OrderValidationPolicy _validationPolicy;
+    private readonly ILoyaltyService _loyaltyService;
 
     public OrderService(
         AppDbContext db,
         ILogger<OrderService> logger,
-        OrderValidationPolicy validationPolicy)
+        OrderValidationPolicy validationPolicy,
+        ILoyaltyService loyaltyService)
     {
         _db = db;
         _logger = logger;
         _validationPolicy = validationPolicy;
+        _loyaltyService = loyaltyService;
     }
 
 #region Get All Orders
@@ -256,6 +261,18 @@ public class OrderService : IOrderService
             await _db.SaveChangesAsync();
             await transaction.CommitAsync();
 
+            if (order.CustomerId.HasValue)
+            {
+                await _loyaltyService.AwardPurchasePointsAsync(new LoyaltyAwardPointsRequestModel
+                {
+                    ExternalUserId = order.CustomerId.Value.ToString(),
+                    FullName = order.CustomerName,
+                    Mobile = order.CustomerPhone,
+                    CustomerAmount = order.TotalPrice,
+                    ReferenceId = $"order-{order.OrderId}"
+                });
+            }
+
             var orderModelItems = MapOrderItemModels(order.TblOrderItems, editionLookup);
 
             _logger.LogInformation("Create Order Async => POS Order #{OrderId} created successfully", order.OrderId);
@@ -386,6 +403,18 @@ public class OrderService : IOrderService
 
             await _db.SaveChangesAsync();
             await transaction.CommitAsync();
+
+            if (order.CustomerId.HasValue)
+            {
+                await _loyaltyService.AwardPurchasePointsAsync(new LoyaltyAwardPointsRequestModel
+                {
+                    ExternalUserId = order.CustomerId.Value.ToString(),
+                    FullName = order.CustomerName,
+                    Mobile = order.CustomerPhone,
+                    CustomerAmount = order.TotalPrice,
+                    ReferenceId = $"order-{order.OrderId}"
+                });
+            }
 
             var orderModelItems = MapOrderItemModels(order.TblOrderItems, editionLookup);
 

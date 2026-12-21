@@ -1,9 +1,11 @@
 using System.Text;
 using BookStorePOS.Database.AppDbContextModels;
+using BookStorePOS.Domain.Clients;
 using BookStorePOS.Domain.Features.Author;
 using BookStorePOS.Domain.Features.Book;
 using BookStorePOS.Domain.Features.Edition;
 using BookStorePOS.Domain.Features.Genre;
+using BookStorePOS.Domain.Features.Loyalty;
 using BookStorePOS.Domain.Features.Order;
 using BookStorePOS.Domain.Features.User;
 using BookStorePOS.Domain.Features.Auth;
@@ -13,6 +15,7 @@ using BookStorePOS.Domain.Features.PaymentMethod;
 using BookStorePOS.WebApi.Data;
 using BookStorePOS.WebApi.Hubs;
 using BookStorePOS.WebApi.Middlewares;
+using BookStorePOS.Shared.Models.Loyalty;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -123,6 +126,24 @@ builder.Services.AddScoped<IEditionService, EditionService>();
 builder.Services.AddScoped<IUserService, UserService>();
 builder.Services.AddScoped<IFileStorageService, R2FileStorageService>();
 builder.Services.AddScoped<IPaymentMethodService, PaymentMethodService>();
+
+builder.Services.Configure<LoyaltyDeskOptions>(
+    builder.Configuration.GetSection("LoyaltyDesk"));
+
+builder.Services.AddHttpClient<LoyaltyApiClient>()
+    .ConfigureHttpClient((sp, client) =>
+    {
+        var options = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<LoyaltyDeskOptions>>().Value;
+        if (!string.IsNullOrWhiteSpace(options.BaseUrl))
+            client.BaseAddress = new Uri(options.BaseUrl);
+        if (!string.IsNullOrWhiteSpace(options.SystemId))
+            client.DefaultRequestHeaders.Add("x-system-id", options.SystemId);
+        if (!string.IsNullOrWhiteSpace(options.ApiKey))
+            client.DefaultRequestHeaders.Add("x-api-key", options.ApiKey);
+        client.Timeout = TimeSpan.FromSeconds(5);
+    });
+
+builder.Services.AddScoped<ILoyaltyService, LoyaltyService>();
 
 var app = builder.Build();
 

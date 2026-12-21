@@ -41,6 +41,8 @@ public partial class AppDbContext : DbContext
 
     public virtual DbSet<TblRolePermission> TblRolePermissions { get; set; }
 
+    public virtual DbSet<TblSystemSetting> TblSystemSettings { get; set; }
+
     public virtual DbSet<TblUser> TblUsers { get; set; }
 
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
@@ -333,6 +335,17 @@ public partial class AppDbContext : DbContext
                 .HasForeignKey(d => d.RoleId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK_RolePermission_Role");
+        });
+
+        modelBuilder.Entity<TblSystemSetting>(entity =>
+        {
+            entity.HasKey(e => e.SettingKey).HasName("PK__TblSyste__01E719AC30C6ACB6");
+
+            entity.ToTable("TblSystemSetting");
+
+            entity.Property(e => e.SettingKey).HasMaxLength(100);
+            entity.Property(e => e.Description).HasMaxLength(255);
+            entity.Property(e => e.UpdatedAt).HasDefaultValueSql("(sysutcdatetime())", "DF_TblSystemSetting_UpdatedAt");
         });
 
         modelBuilder.Entity<TblUser>(entity =>
