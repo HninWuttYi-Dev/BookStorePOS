@@ -223,7 +223,7 @@ namespace BookStorePOS.MvcApp.Controllers
                 var client = _httpClientFactory.CreateClient("WebAPI");
                 string json = JsonConvert.SerializeObject(requestModel);
                 StringContent stringContent = new StringContent(json, Encoding.UTF8, Application.Json);
-                var httpResponse = await client.PostAsync("api/order", stringContent);
+                var httpResponse = await client.PostAsync("api/order/checkout", stringContent);
                 var jsonString = await httpResponse.Content.ReadAsStringAsync();
                 var response = JsonConvert.DeserializeObject<OrderCreateResponseModel>(jsonString) ?? new OrderCreateResponseModel { IsSuccess = false, Message = "Unknown error" };
             

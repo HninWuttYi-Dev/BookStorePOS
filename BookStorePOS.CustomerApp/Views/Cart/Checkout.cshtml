@@ -801,13 +801,13 @@
         const modalTotalQty = document.getElementById('confirmModalTotalQty');
         const modalGrandTotal = document.getElementById('confirmModalGrandTotal');
 
+        const currentMethodInfo = PAYMENT_ACCOUNTS[selectedPaymentMethod] || {};
+        const isSlipReq = currentMethodInfo.isSlipRequired !== false;
+
         if (modalName) modalName.textContent = name;
         if (modalPhone) modalPhone.textContent = phone;
         if (modalAddress) modalAddress.textContent = address;
         if (modalPayment) modalPayment.textContent = currentMethodInfo.displayName || selectedPaymentMethod;
-
-        const currentMethodInfo = PAYMENT_ACCOUNTS[selectedPaymentMethod] || {};
-        const isSlipReq = currentMethodInfo.isSlipRequired !== false;
 
         if (!isSlipReq) {
             if (modalSlipRow) modalSlipRow.classList.add('hidden');
