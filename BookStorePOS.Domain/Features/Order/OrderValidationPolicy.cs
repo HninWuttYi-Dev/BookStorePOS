@@ -38,6 +38,9 @@ public sealed class OrderValidationPolicy
         if (string.IsNullOrWhiteSpace(request.ShippingAddress))
             return Result<OrderModel>.ValidationError("Shipping Address is required.");
 
+        if (string.IsNullOrWhiteSpace(request.PaymentScreenshotUrl))
+            return Result<OrderModel>.ValidationError("Payment screenshot is required.");
+
         foreach (var item in request.Items)
         {
             if (item.BookEditionId <= 0)

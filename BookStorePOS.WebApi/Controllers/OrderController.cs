@@ -81,6 +81,12 @@ public class OrderController : BaseController
     [Permission("Order.View")]
     public async Task<IActionResult> GetOrderHistoryAsync([FromQuery] OrderHistoryRequestModel requestModel)
     {
+        var role = User.FindFirstValue(ClaimTypes.Role);
+        if (string.Equals(role, "Customer", StringComparison.OrdinalIgnoreCase))
+        {
+            return Forbid();
+        }
+
         _logger.LogInformation("Get Order History Async => Fetching order history");
         var response = await _orderService.GetOrderHistoryAsync(requestModel);
         return ExecuteResult(response);
@@ -133,7 +139,7 @@ public class OrderController : BaseController
     /// <summary>
     /// Existing POS create order: OrderSource POS, OrderStatus Completed.
     /// </summary>
-    [HttpPost]
+    [HttpPost("checkout")]
     [Permission("Order.Create")]
     public async Task<IActionResult> CreateOrderAsync([FromBody] OrderCreateRequestModel requestModel)
     {

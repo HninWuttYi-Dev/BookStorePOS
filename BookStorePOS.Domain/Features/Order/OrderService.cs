@@ -32,6 +32,19 @@ public class OrderService : IOrderService
         _loyaltyService = loyaltyService;
     }
 
+    private static (DateTime? Start, DateTime? End) NormalizeDateRange(DateTime? startDate, DateTime? endDate)
+    {
+        var start = startDate?.Date;
+        var end = endDate?.Date;
+
+        if (start.HasValue && end.HasValue && (end.Value - start.Value).TotalDays > 90)
+        {
+            start = end.Value.AddDays(-90);
+        }
+
+        return (start, end);
+    }
+
 #region Get All Orders
     public async Task<OrderListResponseModel> GetOrdersAsync(OrderListRequestModel requestModel)
     {
@@ -48,13 +61,14 @@ public class OrderService : IOrderService
             {
                 sourceQuery = sourceQuery.Where(o => o.CustomerId == requestModel.CustomerId.Value);
             }
-            if (requestModel.StartDate.HasValue)
+            var (startDate, endDate) = NormalizeDateRange(requestModel.StartDate, requestModel.EndDate);
+            if (startDate.HasValue)
             {
-                sourceQuery = sourceQuery.Where(o => o.OrderDate >= requestModel.StartDate.Value.Date);
+                sourceQuery = sourceQuery.Where(o => o.OrderDate >= startDate.Value);
             }
-            if (requestModel.EndDate.HasValue)
+            if (endDate.HasValue)
             {
-                var endDay = requestModel.EndDate.Value.Date.AddDays(1);
+                var endDay = endDate.Value.AddDays(1);
                 sourceQuery = sourceQuery.Where(o => o.OrderDate < endDay);
             }
 
@@ -261,18 +275,6 @@ public class OrderService : IOrderService
             await _db.SaveChangesAsync();
             await transaction.CommitAsync();
 
-            if (order.CustomerId.HasValue)
-            {
-                await _loyaltyService.AwardPurchasePointsAsync(new LoyaltyAwardPointsRequestModel
-                {
-                    ExternalUserId = order.CustomerId.Value.ToString(),
-                    FullName = order.CustomerName,
-                    Mobile = order.CustomerPhone,
-                    CustomerAmount = order.TotalPrice,
-                    ReferenceId = $"order-{order.OrderId}"
-                });
-            }
-
             var orderModelItems = MapOrderItemModels(order.TblOrderItems, editionLookup);
 
             _logger.LogInformation("Create Order Async => POS Order #{OrderId} created successfully", order.OrderId);
@@ -404,18 +406,6 @@ public class OrderService : IOrderService
             await _db.SaveChangesAsync();
             await transaction.CommitAsync();
 
-            if (order.CustomerId.HasValue)
-            {
-                await _loyaltyService.AwardPurchasePointsAsync(new LoyaltyAwardPointsRequestModel
-                {
-                    ExternalUserId = order.CustomerId.Value.ToString(),
-                    FullName = order.CustomerName,
-                    Mobile = order.CustomerPhone,
-                    CustomerAmount = order.TotalPrice,
-                    ReferenceId = $"order-{order.OrderId}"
-                });
-            }
-
             var orderModelItems = MapOrderItemModels(order.TblOrderItems, editionLookup);
 
             _logger.LogInformation("Create Online Order Async => Online order #{OrderId} created successfully", order.OrderId);
@@ -501,6 +491,18 @@ public class OrderService : IOrderService
 
                 await _db.SaveChangesAsync();
                 await transaction.CommitAsync();
+
+                if (order.CustomerId.HasValue)
+                {
+                    await _loyaltyService.AwardPurchasePointsAsync(new LoyaltyAwardPointsRequestModel
+                    {
+                        ExternalUserId = order.CustomerId.Value.ToString(),
+                        FullName = order.CustomerName,
+                        Mobile = order.CustomerPhone,
+                        CustomerAmount = order.TotalPrice,
+                        ReferenceId = $"order-{order.OrderId}"
+                    });
+                }
 
                 _logger.LogInformation("Review Order Async => Order {OrderId} confirmed and stock deducted successfully", order.OrderId);
                 return Result<OrderModel>.Success(MapToOrderModel(order), "Order confirmed and completed successfully.");
@@ -635,13 +637,14 @@ public class OrderService : IOrderService
         {
             var query = _db.TblOrders.AsNoTracking().AsQueryable();
 
-            if (requestModel.StartDate.HasValue)
+            var (startDate, endDate) = NormalizeDateRange(requestModel.StartDate, requestModel.EndDate);
+            if (startDate.HasValue)
             {
-                query = query.Where(o => o.OrderDate >= requestModel.StartDate.Value);
+                query = query.Where(o => o.OrderDate >= startDate.Value);
             }
-            if (requestModel.EndDate.HasValue)
+            if (endDate.HasValue)
             {
-                var endDay = requestModel.EndDate.Value.AddDays(1);
+                var endDay = endDate.Value.AddDays(1);
                 query = query.Where(o => o.OrderDate < endDay);
             }
             if (!string.IsNullOrWhiteSpace(requestModel.OrderSource) && !string.Equals(requestModel.OrderSource, "All", StringComparison.OrdinalIgnoreCase))
