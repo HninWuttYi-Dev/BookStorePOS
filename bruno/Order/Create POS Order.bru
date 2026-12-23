@@ -5,7 +5,7 @@ meta {
 }
 
 post {
-  url: {{baseUrl}}/api/Order
+  url: {{baseUrl}}/api/Order/checkout
   body: json
   auth: bearer
 }
@@ -18,15 +18,9 @@ body:json {
   {
     "items": [
       {
-        "bookEditionId": 1,
+        "bookEditionId": 12,
         "quantity": 2
       }
-    ],
-    "customerId": 123,
-    "customerName": "Alex Rivera",
-    "customerPhone": "09912345678",
-    "notes": "POS test order",
-    "cashierName": "Cashier 1",
-    "orderSource": "POS"
+    ]
   }
 }
