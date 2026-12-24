@@ -6,3 +6,4 @@ global using BookStorePOS.Shared.Models.Auth;
 global using BookStorePOS.Shared.Models.RolePermission;
 global using BookStorePOS.Shared.Models.User;
 global using Newtonsoft.Json;
+global using BookStorePOS.Shared.Models.Notification;

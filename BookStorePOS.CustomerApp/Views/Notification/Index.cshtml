@@ -1,0 +1,106 @@
+@{
+    ViewData["Title"] = "Notifications";
+}
+
+<div class="max-w-4xl mx-auto px-4 py-8">
+    <div class="flex items-center justify-between mb-6">
+        <div>
+            <h1 class="text-2xl font-bold text-gray-900">Notifications</h1>
+            <p class="text-sm text-gray-500">Stay updated on your orders and store announcements.</p>
+        </div>
+        <button id="btnMarkAllRead" type="button"
+                class="px-4 py-2 text-sm font-medium text-white bg-amber-700 hover:bg-amber-800 rounded-lg">
+            Mark all read
+        </button>
+    </div>
+
+    <div id="notificationList" class="space-y-3">
+        <p class="text-sm text-gray-500">Loading notifications...</p>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+    function loadNotifications() {
+        $.ajax({
+            type: 'GET',
+            url: '/Notification/List',
+            data: { page: 1, limit: 20 },
+            success: function (response) {
+                const isSuccess = response && (response.isSuccess === true || response.IsSuccess === true);
+                const $list = $('#notificationList');
+                $list.empty();
+
+                if (!isSuccess || !response.data || !response.data.items || response.data.items.length === 0) {
+                    $list.html('<p class="text-sm text-gray-500">No notifications found.</p>');
+                    return;
+                }
+
+                response.data.items.forEach(function (item) {
+                    const unreadClass = item.isRead ? 'bg-white' : 'bg-amber-50 border-amber-200';
+                    const dot = item.isRead ? '' : '<span class="inline-block w-2 h-2 rounded-full bg-rose-500 mr-2"></span>';
+                    const link = item.targetUrl ? `<a href="${item.targetUrl}" class="text-xs text-amber-700 hover:underline mr-3">View details</a>` : '';
+
+                    $list.append(`
+                        <div class="p-4 border rounded-xl flex items-start justify-between ${unreadClass}" data-id="${item.notificationId}">
+                            <div>
+                                <div class="font-semibold text-gray-900">${dot}${item.title}</div>
+                                <div class="text-sm text-gray-600 mt-1">${item.message}</div>
+                                <div class="mt-2 flex items-center gap-2">
+                                    ${link}
+                                    ${!item.isRead ? `<button type="button" class="btn-mark-read text-xs text-gray-600 hover:underline" data-id="${item.notificationId}">Mark read</button>` : ''}
+                                </div>
+                            </div>
+                            <button type="button" class="btn-delete-noti text-xs text-red-600 hover:underline" data-id="${item.notificationId}">Delete</button>
+                        </div>
+                    `);
+                });
+            },
+            error: function () {
+                $('#notificationList').html('<p class="text-sm text-red-600">Failed to load notifications.</p>');
+            }
+        });
+    }
+
+    $(document).ready(function () {
+        loadNotifications();
+
+        $('#btnMarkAllRead').on('click', function () {
+            $.ajax({
+                type: 'POST',
+                url: '/Notification/MarkAllAsRead',
+                success: function (response) {
+                    const isSuccess = response && (response.isSuccess === true || response.IsSuccess === true);
+                    if (isSuccess) loadNotifications();
+                }
+            });
+        });
+
+        $(document).on('click', '.btn-mark-read', function () {
+            const id = $(this).data('id');
+            $.ajax({
+                type: 'POST',
+                url: '/Notification/MarkAsRead',
+                data: { id: id },
+                success: function (response) {
+                    const isSuccess = response && (response.isSuccess === true || response.IsSuccess === true);
+                    if (isSuccess) loadNotifications();
+                }
+            });
+        });
+
+        $(document).on('click', '.btn-delete-noti', function () {
+            const id = $(this).data('id');
+            $.ajax({
+                type: 'POST',
+                url: '/Notification/Delete',
+                data: { id: id },
+                success: function (response) {
+                    const isSuccess = response && (response.isSuccess === true || response.IsSuccess === true);
+                    if (isSuccess) loadNotifications();
+                }
+            });
+        });
+    });
+</script>
+}
