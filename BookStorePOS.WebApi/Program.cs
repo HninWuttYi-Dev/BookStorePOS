@@ -6,6 +6,7 @@ using BookStorePOS.Domain.Features.Book;
 using BookStorePOS.Domain.Features.Edition;
 using BookStorePOS.Domain.Features.Genre;
 using BookStorePOS.Domain.Features.Loyalty;
+using BookStorePOS.Domain.Features.Notification;
 using BookStorePOS.Domain.Features.Order;
 using BookStorePOS.Domain.Features.User;
 using BookStorePOS.Domain.Features.Auth;
@@ -144,6 +145,7 @@ builder.Services.AddHttpClient<LoyaltyApiClient>()
     });
 
 builder.Services.AddScoped<ILoyaltyService, LoyaltyService>();
+builder.Services.AddScoped<INotificationService, NotificationService>();
 
 var app = builder.Build();
 

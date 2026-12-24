@@ -46,13 +46,15 @@ public static class AuthDataSeeder
             {
                 "Book.View", "Book.Create", "Book.Update", "Book.Delete",
                 "Order.View", "Order.Create", "Order.Review", "Order.Confirm", "Order.Reject",
+                "Notification.View", "Notification.Update", "Notification.Delete",
                 "Dashboard.View",
                 "User.View", "User.Create", "User.Update", "User.Delete",
                 "Genre.View", "Genre.Create", "Genre.Update", "Genre.Delete",
                 "Author.View", "Author.Create", "Author.Update", "Author.Delete",
                 "Edition.View", "Edition.Create", "Edition.Update", "Edition.Delete",
                 "Role.View", "Role.Create", "Role.Update", "Role.Delete",
-                "PaymentMethod.View", "PaymentMethod.Create", "PaymentMethod.Update", "PaymentMethod.Delete"
+                "PaymentMethod.View", "PaymentMethod.Create", "PaymentMethod.Update", "PaymentMethod.Delete",
+                "Notification.View", "Notification.Update", "Notification.Delete"
             };
 
             var perms = new Dictionary<string, TblPermission>();
@@ -92,6 +94,7 @@ public static class AuthDataSeeder
             {
                 "Book.View", "Book.Create", "Book.Update",
                 "Order.View", "Order.Create", "Order.Review", "Order.Confirm", "Order.Reject",
+                "Notification.View", "Notification.Update", "Notification.Delete",
                 "Dashboard.View",
                 "Genre.View", "Author.View", "Edition.View"
             };
@@ -112,7 +115,7 @@ public static class AuthDataSeeder
             }
 
             // Customer defaults
-            var customerPerms = new[] { "Book.View", "Order.Create", "Order.View" };
+            var customerPerms = new[] { "Book.View", "Order.Create", "Order.View", "Notification.View", "Notification.Update", "Notification.Delete" };
             foreach (var pName in customerPerms)
             {
                 if (perms.TryGetValue(pName, out var p))

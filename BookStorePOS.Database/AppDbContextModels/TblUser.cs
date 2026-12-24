@@ -27,6 +27,8 @@ public partial class TblUser
 
     public virtual TblRole? Role { get; set; }
 
+    public virtual ICollection<TblNotification> TblNotifications { get; set; } = new List<TblNotification>();
+
     public virtual ICollection<TblOrder> TblOrders { get; set; } = new List<TblOrder>();
 
     public virtual ICollection<TblPasswordReset> TblPasswordResets { get; set; } = new List<TblPasswordReset>();

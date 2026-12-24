@@ -25,6 +25,8 @@ public partial class AppDbContext : DbContext
 
     public virtual DbSet<TblGenre> TblGenres { get; set; }
 
+    public virtual DbSet<TblNotification> TblNotifications { get; set; }
+
     public virtual DbSet<TblOrder> TblOrders { get; set; }
 
     public virtual DbSet<TblOrderItem> TblOrderItems { get; set; }
@@ -161,6 +163,26 @@ public partial class AppDbContext : DbContext
                 .HasColumnType("datetime");
             entity.Property(e => e.GenreName).HasMaxLength(50);
             entity.Property(e => e.UpdatedAt).HasColumnType("datetime");
+        });
+
+        modelBuilder.Entity<TblNotification>(entity =>
+        {
+            entity.HasKey(e => e.NotificationId).HasName("PK__TblNotif__20CF2E12D45EC6B7");
+
+            entity.ToTable("TblNotification");
+
+            entity.HasIndex(e => new { e.UserId, e.IsRead }, "IX_TblNotification_UserId_IsRead").HasFilter("([IsDeleted]=(0))");
+
+            entity.Property(e => e.CreatedAt).HasDefaultValueSql("(sysutcdatetime())", "DF_TblNotification_CreatedAt");
+            entity.Property(e => e.Message).HasMaxLength(1000);
+            entity.Property(e => e.TargetUrl).HasMaxLength(500);
+            entity.Property(e => e.Title).HasMaxLength(200);
+            entity.Property(e => e.Type).HasMaxLength(50);
+
+            entity.HasOne(d => d.User).WithMany(p => p.TblNotifications)
+                .HasForeignKey(d => d.UserId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_TblNotification_User");
         });
 
         modelBuilder.Entity<TblOrder>(entity =>

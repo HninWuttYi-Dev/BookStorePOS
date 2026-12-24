@@ -4,8 +4,10 @@ using System.Linq;
 using System.Threading.Tasks;
 using BookStorePOS.Database.AppDbContextModels;
 using BookStorePOS.Domain.Features.Loyalty;
+using BookStorePOS.Domain.Features.Notification;
 using BookStorePOS.Shared.Models.Common;
 using BookStorePOS.Shared.Models.Loyalty;
+using BookStorePOS.Shared.Models.Notification;
 using BookStorePOS.Shared.Models.Order;
 using BookStorePOS.Shared.Models.PaymentMethod;
 using Microsoft.EntityFrameworkCore;
@@ -19,17 +21,20 @@ public class OrderService : IOrderService
     private readonly ILogger<OrderService> _logger;
     private readonly OrderValidationPolicy _validationPolicy;
     private readonly ILoyaltyService _loyaltyService;
+    private readonly INotificationService _notificationService;
 
     public OrderService(
         AppDbContext db,
         ILogger<OrderService> logger,
         OrderValidationPolicy validationPolicy,
-        ILoyaltyService loyaltyService)
+        ILoyaltyService loyaltyService,
+        INotificationService notificationService)
     {
         _db = db;
         _logger = logger;
         _validationPolicy = validationPolicy;
         _loyaltyService = loyaltyService;
+        _notificationService = notificationService;
     }
 
     private static (DateTime? Start, DateTime? End) NormalizeDateRange(DateTime? startDate, DateTime? endDate)
@@ -275,6 +280,25 @@ public class OrderService : IOrderService
             await _db.SaveChangesAsync();
             await transaction.CommitAsync();
 
+            await _notificationService.SendAdminNewOrderNotificationAsync(new AdminNewOrderNotificationRequestModel
+            {
+                OrderId = order.OrderId,
+                CustomerName = order.CustomerName,
+                TotalPrice = order.TotalPrice
+            });
+            if (order.CustomerId.HasValue)
+            {
+                await _notificationService.SendCustomerOrderNotificationAsync(new CustomerOrderNotificationRequestModel
+                {
+                    UserId = order.CustomerId.Value,
+                    Title = "Order Placed",
+                    Message = $"Your order #{order.OrderId} has been submitted and is pending review.",
+                    Type = "OrderPlaced",
+                    OrderId = order.OrderId,
+                    TargetUrl = $"/Orders/Detail/{order.OrderId}"
+                });
+            }
+
             var orderModelItems = MapOrderItemModels(order.TblOrderItems, editionLookup);
 
             _logger.LogInformation("Create Order Async => POS Order #{OrderId} created successfully", order.OrderId);
@@ -406,6 +430,25 @@ public class OrderService : IOrderService
             await _db.SaveChangesAsync();
             await transaction.CommitAsync();
 
+            await _notificationService.SendAdminNewOrderNotificationAsync(new AdminNewOrderNotificationRequestModel
+            {
+                OrderId = order.OrderId,
+                CustomerName = order.CustomerName,
+                TotalPrice = order.TotalPrice
+            });
+            if (order.CustomerId.HasValue)
+            {
+                await _notificationService.SendCustomerOrderNotificationAsync(new CustomerOrderNotificationRequestModel
+                {
+                    UserId = order.CustomerId.Value,
+                    Title = "Order Placed",
+                    Message = $"Your order #{order.OrderId} has been submitted and is pending review.",
+                    Type = "OrderPlaced",
+                    OrderId = order.OrderId,
+                    TargetUrl = $"/Orders/Detail/{order.OrderId}"
+                });
+            }
+
             var orderModelItems = MapOrderItemModels(order.TblOrderItems, editionLookup);
 
             _logger.LogInformation("Create Online Order Async => Online order #{OrderId} created successfully", order.OrderId);
@@ -501,6 +544,16 @@ public class OrderService : IOrderService
                         Mobile = order.CustomerPhone,
                         CustomerAmount = order.TotalPrice,
                         ReferenceId = $"order-{order.OrderId}"
+                    });
+
+                    await _notificationService.SendCustomerOrderNotificationAsync(new CustomerOrderNotificationRequestModel
+                    {
+                        UserId = order.CustomerId.Value,
+                        Title = "Order Confirmed!",
+                        Message = $"Your order #{order.OrderId} has been verified and confirmed.",
+                        Type = "OrderConfirmed",
+                        OrderId = order.OrderId,
+                        TargetUrl = $"/Orders/Detail/{order.OrderId}"
                     });
                 }
 
