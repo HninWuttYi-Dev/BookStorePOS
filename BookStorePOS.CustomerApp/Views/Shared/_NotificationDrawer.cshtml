@@ -10,7 +10,6 @@
         </div>
         <div class="flex items-center gap-3">
             <button id="apiBtnMarkAllRead" type="button" class="text-xs font-medium text-[#8B5E3C] hover:underline">Mark all read</button>
-            <button id="apiBtnOpenClearModal" type="button" class="text-xs font-medium text-rose-600 hover:underline" title="Clear all">Clear</button>
             <button id="apiBtnCloseNotiDrawer" type="button" class="text-[#7A6F64] hover:text-[#2C241E] text-lg leading-none">&times;</button>
         </div>
     </div>
@@ -26,18 +25,6 @@
     <div class="px-5 py-3 border-t border-[#E6DFD3] bg-[#FDFCFB] flex items-center justify-between text-xs">
         <a href="/Orders" class="font-medium text-[#8B5E3C] hover:underline">View Order History &gt;</a>
         <button id="apiBtnCloseNotiFooter" type="button" class="text-[#7A6F64] hover:text-[#2C241E]">Close</button>
-    </div>
-</div>
-
-<!-- Clear All Confirmation Modal -->
-<div id="apiClearNotiModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/40">
-    <div class="bg-[#FDFCFB] border border-[#E6DFD3] rounded-2xl shadow-xl p-6 w-80 max-w-full text-center">
-        <h3 class="text-lg font-bold text-[#2C241E]">Clear Notifications?</h3>
-        <p class="text-sm text-[#7A6F64] mt-2">Are you sure you want to clear your notification history? This action cannot be undone.</p>
-        <div class="mt-5 flex items-center justify-center gap-3">
-            <button id="apiBtnCancelClear" type="button" class="px-4 py-2 text-sm font-medium text-[#2C241E] bg-[#EFE9E0] hover:bg-[#E4DDD1] rounded-lg">Cancel</button>
-            <button id="apiBtnConfirmClear" type="button" class="px-4 py-2 text-sm font-medium text-white bg-rose-600 hover:bg-rose-700 rounded-lg">Clear All</button>
-        </div>
     </div>
 </div>
 
@@ -133,7 +120,23 @@
             $('#apiNotiOverlay').addClass('hidden');
         }
 
-        $(document).ready(function () {
+        function playNotifSound() {
+            try {
+                const ctx = new (window.AudioContext || window.webkitAudioContext)();
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(880, ctx.currentTime);
+                gain.gain.setValueAtTime(0.08, ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.25);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start();
+                osc.stop(ctx.currentTime + 0.25);
+            } catch (e) { }
+        }
+
+        function refreshUnreadCount() {
             $.ajax({
                 type: 'GET',
                 url: '/Notification/UnreadCount',
@@ -142,6 +145,37 @@
                     if (isSuccess) updateBellBadge(response.data);
                 }
             });
+        }
+
+        $(document).ready(function () {
+            refreshUnreadCount();
+
+            if (typeof signalR !== 'undefined') {
+                const conn = new signalR.HubConnectionBuilder()
+                    .withUrl('http://localhost:5201/notificationHub')
+                    .withAutomaticReconnect()
+                    .build();
+
+                const onNotify = function () {
+                    playNotifSound();
+                    refreshUnreadCount();
+                    if (!$('#apiNotiDrawer').hasClass('translate-x-full')) {
+                        load(null);
+                    }
+                };
+
+                conn.on('ReceiveNotification', onNotify);
+                conn.on('ReceiveOrderNotification', onNotify);
+                conn.start()
+                    .then(function () {
+                        conn.invoke('JoinCustomerGroup').catch(function () { });
+                        const uid = '@(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? "")';
+                        if (uid) {
+                            conn.invoke('JoinUserGroup', uid).catch(function () { });
+                        }
+                    })
+                    .catch(function () { });
+            }
 
             $('#apiBtnCloseNotiDrawer, #apiBtnCloseNotiFooter, #apiNotiOverlay').on('click', close);
             $('#apiBtnLoadMoreNoti').on('click', function () {
@@ -198,25 +232,6 @@
                 });
             });
 
-            $('#apiBtnOpenClearModal').on('click', function () {
-                $('#apiClearNotiModal').removeClass('hidden');
-            });
-
-            $('#apiBtnCancelClear').on('click', function () {
-                $('#apiClearNotiModal').addClass('hidden');
-            });
-
-            $('#apiBtnConfirmClear').on('click', function () {
-                $.ajax({
-                    type: 'POST',
-                    url: '/Notification/ClearAll',
-                    success: function (response) {
-                        $('#apiClearNotiModal').addClass('hidden');
-                        const isSuccess = response && (response.isSuccess === true || response.IsSuccess === true);
-                        if (isSuccess) load(null);
-                    }
-                });
-            });
         });
 
         return { open: open, close: close, load: load };
