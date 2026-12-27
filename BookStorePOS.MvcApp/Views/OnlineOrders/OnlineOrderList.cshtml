@@ -851,6 +851,13 @@
     // ----------------------------------------------------
     // 2. Order Details Modal
     // ----------------------------------------------------
+    document.addEventListener('DOMContentLoaded', function () {
+        const openOrderId = new URLSearchParams(window.location.search).get('openOrderId');
+        if (openOrderId) {
+            openDetailModal(openOrderId);
+        }
+    });
+
     async function openDetailModal(orderId) {
         try {
             const response = await fetch(`/OnlineOrders/Detail/${orderId}`);

@@ -262,7 +262,7 @@ public class NotificationService : INotificationService
                     Message = $"{name} placed order #{requestModel.OrderId} ({requestModel.TotalPrice:N0} MMK).",
                     Type = "OrderPlaced",
                     OrderId = requestModel.OrderId,
-                    TargetUrl = $"/OnlineOrders/Detail/{requestModel.OrderId}",
+                    TargetUrl = $"/OnlineOrders?openOrderId={requestModel.OrderId}",
                     IsRead = false,
                     IsDeleted = false,
                     CreatedAt = now
