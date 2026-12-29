@@ -62,7 +62,7 @@ public class LoyaltyService : ILoyaltyService
                 EnumLoyaltyEndpointType.GetBalance =>
                     await ExecuteGetBalanceAsync(request as LoyaltyBalanceRequestModel, ct),
                 EnumLoyaltyEndpointType.GetActiveRewards =>
-                    await _loyaltyApiClient.GetRewardListAsync(request as LoyaltyRewardListRequestModel ?? new LoyaltyRewardListRequestModel(), ct),
+                    await ExecuteGetActiveRewardsAsync(request as LoyaltyRewardListRequestModel ?? new LoyaltyRewardListRequestModel(), ct),
                 EnumLoyaltyEndpointType.ClaimReward =>
                     await ExecuteClaimRewardAsync(request as LoyaltyClaimRewardRequestModel, ct),
                 _ => throw new ArgumentException("Invalid loyalty endpoint", nameof(endpointType))
@@ -98,6 +98,25 @@ public class LoyaltyService : ILoyaltyService
             request.EventKey = _options.CurrentValue.DefaultPurchaseEventKey;
 
         return await _loyaltyApiClient.AwardPointsAsync(request, ct);
+    }
+
+    private async Task<object> ExecuteGetActiveRewardsAsync(LoyaltyRewardListRequestModel request, CancellationToken ct)
+    {
+        var result = await _loyaltyApiClient.GetRewardListAsync(request, ct);
+        int page = request.Page < 1 ? 1 : request.Page;
+        int limit = request.Limit < 1 ? 6 : Math.Min(request.Limit, 50);
+
+        int count = result.Rewards.Count;
+        int totalPages = (int)Math.Ceiling(count / (double)limit);
+        if (totalPages == 0) totalPages = 1;
+        if (page > totalPages) page = totalPages;
+
+        result.Rewards = result.Rewards.Skip((page - 1) * limit).Take(limit).ToList();
+        result.Page = page;
+        result.Limit = limit;
+        result.Count = count;
+        result.TotalPages = totalPages;
+        return result;
     }
 
     private async Task<object> ExecuteGetBalanceAsync(LoyaltyBalanceRequestModel? request, CancellationToken ct)

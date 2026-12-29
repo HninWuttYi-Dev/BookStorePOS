@@ -62,14 +62,14 @@ public class LoyaltyController : BaseController
 
     [HttpGet("rewards")]
     [Permission("Loyalty.View")]
-    public async Task<IActionResult> GetActiveRewardsAsync(CancellationToken ct)
+    public async Task<IActionResult> GetActiveRewardsAsync([FromQuery] LoyaltyRewardListRequestModel request, CancellationToken ct)
     {
         try
         {
             _logger.LogInformation("Get Active Rewards Async => Fetching active rewards");
             var response = await _loyaltyService.ExecuteAsync<LoyaltyRewardListRequestModel, LoyaltyRewardListResponseModel>(
                 EnumLoyaltyEndpointType.GetActiveRewards,
-                new LoyaltyRewardListRequestModel(), ct);
+                request, ct);
             return ExecuteResult(response);
         }
         catch (Exception ex)
