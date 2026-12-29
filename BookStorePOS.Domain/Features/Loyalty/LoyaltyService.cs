@@ -38,26 +38,54 @@ public class LoyaltyService : ILoyaltyService
         return setting?.SettingValue ?? false;
     }
 
-#region Award Purchase Points
-    public async Task<Result<LoyaltyAwardPointsResponseModel>> AwardPurchasePointsAsync(
-        LoyaltyAwardPointsRequestModel request,
+#region Execute (Diamond Dispatcher)
+    public async Task<Result<TResponse>> ExecuteAsync<TRequest, TResponse>(
+        EnumLoyaltyEndpointType endpointType,
+        TRequest request,
         CancellationToken ct = default)
+        where TResponse : class
     {
-        _logger.LogInformation("Award Purchase Points Async => Awarding points for Order {OrderId}", request.ReferenceId);
+        _logger.LogInformation("Loyalty ExecuteAsync => {EndpointType}", endpointType);
+
         if (!await IsLoyaltyEnabledAsync(ct))
         {
-            _logger.LogInformation("Award Purchase Points Async => Loyalty service disabled. Skipping points for Order {OrderId}.", request.ReferenceId);
-            return Result<LoyaltyAwardPointsResponseModel>.Success(new LoyaltyAwardPointsResponseModel
-            {
-                IsSuccess = true,
-                IsSkipped = true,
-                Message = "Loyalty service is disabled. Skipped."
-            }, "Loyalty service is disabled. Skipped.");
+            _logger.LogInformation("Loyalty ExecuteAsync => Service disabled. Skipping {EndpointType}.", endpointType);
+            return Result<TResponse>.Success(default!, "Loyalty service is disabled. Skipped.");
         }
 
-        if (string.IsNullOrWhiteSpace(request.ExternalUserId))
+        try
         {
-            _logger.LogInformation("Award Purchase Points Async => Guest checkout, skipping points for Order {OrderId}.", request.ReferenceId);
+            object? response = endpointType switch
+            {
+                EnumLoyaltyEndpointType.AwardPoints =>
+                    await ExecuteAwardPointsAsync(request as LoyaltyAwardPointsRequestModel, ct),
+                EnumLoyaltyEndpointType.GetBalance =>
+                    await ExecuteGetBalanceAsync(request as LoyaltyBalanceRequestModel, ct),
+                EnumLoyaltyEndpointType.GetActiveRewards =>
+                    await _loyaltyApiClient.GetRewardListAsync(request as LoyaltyRewardListRequestModel ?? new LoyaltyRewardListRequestModel(), ct),
+                EnumLoyaltyEndpointType.ClaimReward =>
+                    await ExecuteClaimRewardAsync(request as LoyaltyClaimRewardRequestModel, ct),
+                _ => throw new ArgumentException("Invalid loyalty endpoint", nameof(endpointType))
+            };
+
+            if (response is Result<TResponse> directResult)
+                return directResult;
+
+            return response is TResponse typed
+                ? Result<TResponse>.Success(typed, "Success")
+                : Result<TResponse>.ValidationError("Invalid request or response type.");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Loyalty ExecuteAsync => Failed for {EndpointType}", endpointType);
+            return Result<TResponse>.SystemError($"Loyalty API error: {ex.Message}");
+        }
+    }
+
+    private async Task<object> ExecuteAwardPointsAsync(LoyaltyAwardPointsRequestModel? request, CancellationToken ct)
+    {
+        if (request is null || string.IsNullOrWhiteSpace(request.ExternalUserId))
+        {
             return Result<LoyaltyAwardPointsResponseModel>.Success(new LoyaltyAwardPointsResponseModel
             {
                 IsSuccess = true,
@@ -66,120 +94,26 @@ public class LoyaltyService : ILoyaltyService
             }, "Guest checkout — no ExternalUserId.");
         }
 
-        try
-        {
-            if (string.IsNullOrWhiteSpace(request.EventKey))
-                request.EventKey = _options.CurrentValue.DefaultPurchaseEventKey;
+        if (string.IsNullOrWhiteSpace(request.EventKey))
+            request.EventKey = _options.CurrentValue.DefaultPurchaseEventKey;
 
-            var data = await _loyaltyApiClient.AwardPointsAsync(request, ct);
-            _logger.LogInformation("Award Purchase Points Async => Points awarded successfully for Order {OrderId}", request.ReferenceId);
-            return Result<LoyaltyAwardPointsResponseModel>.Success(data, data.Message);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Award Purchase Points Async => Failed to award loyalty points for Order {OrderId}, Customer {CustomerId}", request.ReferenceId, request.ExternalUserId);
-            return Result<LoyaltyAwardPointsResponseModel>.SystemError("Failed to award loyalty points: " + ex.Message);
-        }
+        return await _loyaltyApiClient.AwardPointsAsync(request, ct);
     }
-#endregion
 
-#region Get Balance
-    public async Task<Result<LoyaltyBalanceResponseModel>> GetBalanceAsync(
-        LoyaltyBalanceRequestModel request,
-        CancellationToken ct = default)
+    private async Task<object> ExecuteGetBalanceAsync(LoyaltyBalanceRequestModel? request, CancellationToken ct)
     {
-        _logger.LogInformation("Get Balance Async => Fetching loyalty balance for {CustomerId}", request.ExternalUserId);
-        if (!await IsLoyaltyEnabledAsync(ct))
-        {
-            return Result<LoyaltyBalanceResponseModel>.Success(new LoyaltyBalanceResponseModel
-            {
-                IsSuccess = true,
-                IsSkipped = true,
-                Message = "Loyalty service is disabled. Skipped."
-            }, "Loyalty service is disabled. Skipped.");
-        }
-
-        if (string.IsNullOrWhiteSpace(request.ExternalUserId))
-        {
-            _logger.LogWarning("Get Balance Async => ExternalUserId is required");
+        if (request is null || string.IsNullOrWhiteSpace(request.ExternalUserId))
             return Result<LoyaltyBalanceResponseModel>.ValidationError("ExternalUserId is required.");
-        }
 
-        try
-        {
-            var data = await _loyaltyApiClient.GetBalanceAsync(request, ct);
-            _logger.LogInformation("Get Balance Async => Balance fetched successfully for {CustomerId}", request.ExternalUserId);
-            return Result<LoyaltyBalanceResponseModel>.Success(data, data.Message);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Get Balance Async => Failed to fetch loyalty balance for {CustomerId}", request.ExternalUserId);
-            return Result<LoyaltyBalanceResponseModel>.SystemError("Failed to fetch loyalty balance: " + ex.Message);
-        }
+        return await _loyaltyApiClient.GetBalanceAsync(request, ct);
     }
-#endregion
 
-#region Get Active Rewards
-    public async Task<Result<LoyaltyRewardListResponseModel>> GetActiveRewardsAsync(CancellationToken ct = default)
+    private async Task<object> ExecuteClaimRewardAsync(LoyaltyClaimRewardRequestModel? request, CancellationToken ct)
     {
-        _logger.LogInformation("Get Active Rewards Async => Fetching active rewards");
-        if (!await IsLoyaltyEnabledAsync(ct))
-        {
-            return Result<LoyaltyRewardListResponseModel>.Success(new LoyaltyRewardListResponseModel
-            {
-                IsSuccess = true,
-                IsSkipped = true,
-                Message = "Loyalty service is disabled. Skipped."
-            }, "Loyalty service is disabled. Skipped.");
-        }
-
-        try
-        {
-            var data = await _loyaltyApiClient.GetRewardListAsync(new LoyaltyRewardListRequestModel(), ct);
-            _logger.LogInformation("Get Active Rewards Async => Active rewards fetched successfully");
-            return Result<LoyaltyRewardListResponseModel>.Success(data, data.Message);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Get Active Rewards Async => Failed to fetch active rewards");
-            return Result<LoyaltyRewardListResponseModel>.SystemError("Failed to fetch active rewards: " + ex.Message);
-        }
-    }
-#endregion
-
-#region Claim Reward
-    public async Task<Result<LoyaltyClaimRewardResponseModel>> ClaimRewardAsync(
-        LoyaltyClaimRewardRequestModel request,
-        CancellationToken ct = default)
-    {
-        _logger.LogInformation("Claim Reward Async => Claiming reward {RewardId} for {CustomerId}", request.RewardId, request.ExternalUserId);
-        if (!await IsLoyaltyEnabledAsync(ct))
-        {
-            return Result<LoyaltyClaimRewardResponseModel>.Success(new LoyaltyClaimRewardResponseModel
-            {
-                IsSuccess = true,
-                IsSkipped = true,
-                Message = "Loyalty service is disabled. Skipped."
-            }, "Loyalty service is disabled. Skipped.");
-        }
-
-        if (string.IsNullOrWhiteSpace(request.ExternalUserId) || string.IsNullOrWhiteSpace(request.RewardId))
-        {
-            _logger.LogWarning("Claim Reward Async => ExternalUserId and RewardId are required");
+        if (request is null || string.IsNullOrWhiteSpace(request.ExternalUserId) || string.IsNullOrWhiteSpace(request.RewardId))
             return Result<LoyaltyClaimRewardResponseModel>.ValidationError("ExternalUserId and RewardId are required.");
-        }
 
-        try
-        {
-            var data = await _loyaltyApiClient.ClaimRewardAsync(request, ct);
-            _logger.LogInformation("Claim Reward Async => Reward {RewardId} claimed successfully for {CustomerId}", request.RewardId, request.ExternalUserId);
-            return Result<LoyaltyClaimRewardResponseModel>.Success(data, data.Message);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Claim Reward Async => Failed to claim reward {RewardId} for {CustomerId}", request.RewardId, request.ExternalUserId);
-            return Result<LoyaltyClaimRewardResponseModel>.SystemError("Failed to claim reward: " + ex.Message);
-        }
+        return await _loyaltyApiClient.ClaimRewardAsync(request, ct);
     }
 #endregion
 

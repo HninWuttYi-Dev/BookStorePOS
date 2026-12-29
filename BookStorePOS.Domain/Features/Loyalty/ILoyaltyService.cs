@@ -5,20 +5,11 @@ namespace BookStorePOS.Domain.Features.Loyalty;
 
 public interface ILoyaltyService
 {
-    Task<Result<LoyaltyAwardPointsResponseModel>> AwardPurchasePointsAsync(
-        LoyaltyAwardPointsRequestModel request,
-        CancellationToken ct = default);
-
-    Task<Result<LoyaltyBalanceResponseModel>> GetBalanceAsync(
-        LoyaltyBalanceRequestModel request,
-        CancellationToken ct = default);
-
-    Task<Result<LoyaltyRewardListResponseModel>> GetActiveRewardsAsync(
-        CancellationToken ct = default);
-
-    Task<Result<LoyaltyClaimRewardResponseModel>> ClaimRewardAsync(
-        LoyaltyClaimRewardRequestModel request,
-        CancellationToken ct = default);
+    Task<Result<TResponse>> ExecuteAsync<TRequest, TResponse>(
+        EnumLoyaltyEndpointType endpointType,
+        TRequest request,
+        CancellationToken ct = default)
+        where TResponse : class;
 
     Task<Result<LoyaltySettingResponseModel>> GetLoyaltySettingAsync(
         CancellationToken ct = default);

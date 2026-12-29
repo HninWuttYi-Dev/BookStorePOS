@@ -22,6 +22,7 @@ public class LoyaltyController : BaseController
     }
 
     [HttpPost("award")]
+    [Permission("Loyalty.Award")]
     public async Task<IActionResult> AwardPointsAsync(
         [FromBody] LoyaltyAwardPointsRequestModel request,
         CancellationToken ct)
@@ -29,7 +30,8 @@ public class LoyaltyController : BaseController
         try
         {
             _logger.LogInformation("Award Points Async => Awarding points for Order {OrderId}", request.ReferenceId);
-            var response = await _loyaltyService.AwardPurchasePointsAsync(request, ct);
+            var response = await _loyaltyService.ExecuteAsync<LoyaltyAwardPointsRequestModel, LoyaltyAwardPointsResponseModel>(
+                EnumLoyaltyEndpointType.AwardPoints, request, ct);
             return ExecuteResult(response);
         }
         catch (Exception ex)
@@ -40,12 +42,14 @@ public class LoyaltyController : BaseController
     }
 
     [HttpGet("balance/{customerId}")]
+    [Permission("Loyalty.View")]
     public async Task<IActionResult> GetBalanceAsync(string customerId, CancellationToken ct)
     {
         try
         {
             _logger.LogInformation("Get Balance Async => Fetching balance for Customer {CustomerId}", customerId);
-            var response = await _loyaltyService.GetBalanceAsync(
+            var response = await _loyaltyService.ExecuteAsync<LoyaltyBalanceRequestModel, LoyaltyBalanceResponseModel>(
+                EnumLoyaltyEndpointType.GetBalance,
                 new LoyaltyBalanceRequestModel { ExternalUserId = customerId }, ct);
             return ExecuteResult(response);
         }
@@ -57,12 +61,15 @@ public class LoyaltyController : BaseController
     }
 
     [HttpGet("rewards")]
+    [Permission("Loyalty.View")]
     public async Task<IActionResult> GetActiveRewardsAsync(CancellationToken ct)
     {
         try
         {
             _logger.LogInformation("Get Active Rewards Async => Fetching active rewards");
-            var response = await _loyaltyService.GetActiveRewardsAsync(ct);
+            var response = await _loyaltyService.ExecuteAsync<LoyaltyRewardListRequestModel, LoyaltyRewardListResponseModel>(
+                EnumLoyaltyEndpointType.GetActiveRewards,
+                new LoyaltyRewardListRequestModel(), ct);
             return ExecuteResult(response);
         }
         catch (Exception ex)
@@ -73,6 +80,7 @@ public class LoyaltyController : BaseController
     }
 
     [HttpPost("claim")]
+    [Permission("Loyalty.Claim")]
     public async Task<IActionResult> ClaimRewardAsync(
         [FromBody] LoyaltyClaimRewardRequestModel request,
         CancellationToken ct)
@@ -80,7 +88,8 @@ public class LoyaltyController : BaseController
         try
         {
             _logger.LogInformation("Claim Reward Async => Claiming reward {RewardId} for Customer {CustomerId}", request.RewardId, request.ExternalUserId);
-            var response = await _loyaltyService.ClaimRewardAsync(request, ct);
+            var response = await _loyaltyService.ExecuteAsync<LoyaltyClaimRewardRequestModel, LoyaltyClaimRewardResponseModel>(
+                EnumLoyaltyEndpointType.ClaimReward, request, ct);
             return ExecuteResult(response);
         }
         catch (Exception ex)
@@ -91,6 +100,7 @@ public class LoyaltyController : BaseController
     }
 
     [HttpGet("settings")]
+    [Permission("Loyalty.View")]
     public async Task<IActionResult> GetLoyaltySettingAsync(CancellationToken ct)
     {
         try
