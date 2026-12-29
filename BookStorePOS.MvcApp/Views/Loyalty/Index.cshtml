@@ -1,0 +1,62 @@
+@{
+    ViewData["Title"] = "Loyalty Settings";
+    var isEnabled = (bool)(ViewData["IsEnabled"] ?? false);
+    var updatedAt = ViewData["UpdatedAt"] as DateTime?;
+}
+
+<div class="p-6 max-w-3xl mx-auto">
+    <div class="mb-6 flex items-center gap-3">
+        <a href="/Dashboard" class="p-2 text-[#71717A] hover:text-[#18181B] rounded-xl transition-colors" title="Back to Dashboard">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18" /></svg>
+        </a>
+        <div>
+            <h1 class="text-2xl font-bold text-[#18181B]">Loyalty Point System</h1>
+            <p class="text-sm text-[#71717A] mt-1">Enable or disable LoyaltyDesk point awarding and rewards across the store.</p>
+        </div>
+    </div>
+
+    <div class="p-6 bg-white border border-[#F3E2F6] rounded-2xl shadow-xs flex items-center justify-between">
+        <div>
+            <h2 class="font-semibold text-[#18181B]">Loyalty Program Status</h2>
+            <p class="text-xs text-[#71717A] mt-1">
+                When enabled, customers earn points on confirmed orders and can view/claim rewards.
+            </p>
+            @if (updatedAt.HasValue)
+            {
+                <p class="text-xs text-[#9F54A6] mt-2">Last updated: @updatedAt.Value.ToString("dd MMM yyyy, hh:mm tt")</p>
+            }
+        </div>
+
+        <label class="inline-flex items-center cursor-pointer">
+            <input id="chkLoyaltyEnabled" type="checkbox" class="sr-only peer" @(isEnabled ? "checked" : "") />
+            <div class="relative w-12 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#9F54A6]"></div>
+        </label>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+    $(document).ready(function () {
+        $('#chkLoyaltyEnabled').on('change', function () {
+            const isEnabled = $(this).is(':checked');
+            $.ajax({
+                type: 'POST',
+                url: '/Loyalty/UpdateSetting',
+                data: { isEnabled: isEnabled },
+                success: function (response) {
+                    const isSuccess = response && (response.isSuccess === true || response.IsSuccess === true);
+                    if (typeof window.showToast === 'function') {
+                        window.showToast(response.message || (isSuccess ? 'Updated!' : 'Failed.'), isSuccess);
+                    }
+                    if (!isSuccess) {
+                        $('#chkLoyaltyEnabled').prop('checked', !isEnabled);
+                    }
+                },
+                error: function () {
+                    $('#chkLoyaltyEnabled').prop('checked', !isEnabled);
+                }
+            });
+        });
+    });
+</script>
+}
