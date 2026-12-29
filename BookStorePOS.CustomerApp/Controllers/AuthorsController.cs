@@ -29,7 +29,7 @@ namespace BookStorePOS.CustomerApp.Controllers
 
                 var client = _httpClientFactory.CreateClient("WebAPI");
                 var encodedSearch = Uri.EscapeDataString(search ?? "");
-                var httpResponse = await client.GetAsync($"api/author/cursor?AuthorName={encodedSearch}&Limit={limit}");
+                var httpResponse = await client.GetAsync($"api/author/feed?AuthorName={encodedSearch}&Limit={limit}");
 
                 var jsonString = await httpResponse.Content.ReadAsStringAsync();
                 var response = JsonConvert.DeserializeObject<AuthorCursorResponseModel>(jsonString);
@@ -67,7 +67,7 @@ namespace BookStorePOS.CustomerApp.Controllers
                 var client = _httpClientFactory.CreateClient("WebAPI");
                 var encodedSearch = Uri.EscapeDataString(search ?? "");
                 var cursorParam = cursor.HasValue ? $"&Cursor={cursor.Value}" : "";
-                var httpResponse = await client.GetAsync($"api/author/cursor?AuthorName={encodedSearch}&Limit={limit}{cursorParam}");
+                var httpResponse = await client.GetAsync($"api/author/feed?AuthorName={encodedSearch}&Limit={limit}{cursorParam}");
 
                 var jsonString = await httpResponse.Content.ReadAsStringAsync();
                 var response = JsonConvert.DeserializeObject<AuthorCursorResponseModel>(jsonString);
