@@ -535,9 +535,18 @@ public class OrderService : IOrderService
                 await _db.SaveChangesAsync();
                 await transaction.CommitAsync();
 
+                int? loyaltyBalance = null;
+                int? pointsEarned = null;
                 if (order.CustomerId.HasValue)
                 {
-                    await _loyaltyService.AwardPurchasePointsAsync(new LoyaltyAwardPointsRequestModel
+                    var beforeResult = await _loyaltyService.ExecuteAsync<LoyaltyBalanceRequestModel, LoyaltyBalanceResponseModel>(
+                        EnumLoyaltyEndpointType.GetBalance,
+                        new LoyaltyBalanceRequestModel { ExternalUserId = order.CustomerId.Value.ToString() });
+                    int beforeBalance = beforeResult.IsSuccess && beforeResult.Data != null ? beforeResult.Data.CurrentBalance : 0;
+
+                    var loyaltyResult = await _loyaltyService.ExecuteAsync<LoyaltyAwardPointsRequestModel, LoyaltyAwardPointsResponseModel>(
+                    EnumLoyaltyEndpointType.AwardPoints,
+                    new LoyaltyAwardPointsRequestModel
                     {
                         ExternalUserId = order.CustomerId.Value.ToString(),
                         FullName = order.CustomerName,
@@ -545,6 +554,12 @@ public class OrderService : IOrderService
                         CustomerAmount = order.TotalPrice,
                         ReferenceId = $"order-{order.OrderId}"
                     });
+
+                    if (loyaltyResult.IsSuccess && loyaltyResult.Data?.CurrentBalance != null)
+                    {
+                        loyaltyBalance = loyaltyResult.Data.CurrentBalance;
+                        pointsEarned = Math.Max(0, loyaltyBalance.Value - beforeBalance);
+                    }
 
                     await _notificationService.SendCustomerOrderNotificationAsync(new CustomerOrderNotificationRequestModel
                     {
@@ -557,8 +572,12 @@ public class OrderService : IOrderService
                     });
                 }
 
+                var orderModel = MapToOrderModel(order);
+                orderModel.LoyaltyBalance = loyaltyBalance;
+                orderModel.PointsEarned = pointsEarned;
+
                 _logger.LogInformation("Review Order Async => Order {OrderId} confirmed and stock deducted successfully", order.OrderId);
-                return Result<OrderModel>.Success(MapToOrderModel(order), "Order confirmed and completed successfully.");
+                return Result<OrderModel>.Success(orderModel, "Order confirmed and completed successfully.");
             }
             catch (Exception ex)
             {

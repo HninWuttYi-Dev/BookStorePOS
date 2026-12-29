@@ -58,6 +58,8 @@ public class OrderModel
     public PaymentStatus PaymentStatus { get; set; }
     public string? PaymentScreenshotUrl { get; set; }
     public string? RejectReason { get; set; }
+    public int? LoyaltyBalance { get; set; }
+    public int? PointsEarned { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime? UpdatedAt { get; set; }
     public List<OrderItemModel> Items { get; set; } = new List<OrderItemModel>();
