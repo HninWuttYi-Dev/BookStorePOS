@@ -1,0 +1,44 @@
+name: Build & Deploy to Render
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore & Build
+        run: |
+          dotnet restore BookStorePOS.WebApi/BookStorePOS.WebApi.csproj
+          dotnet build BookStorePOS.WebApi/BookStorePOS.WebApi.csproj -c Release --no-restore
+          dotnet restore BookStorePOS.MvcApp/BookStorePOS.MvcApp.csproj
+          dotnet build BookStorePOS.MvcApp/BookStorePOS.MvcApp.csproj -c Release --no-restore
+          dotnet restore BookStorePOS.CustomerApp/BookStorePOS.CustomerApp.csproj
+          dotnet build BookStorePOS.CustomerApp/BookStorePOS.CustomerApp.csproj -c Release --no-restore
+
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Render Deploy (WebApi)
+        if: ${{ secrets.RENDER_DEPLOY_HOOK_WEBAPI != '' }}
+        run: curl -fsS -X POST "${{ secrets.RENDER_DEPLOY_HOOK_WEBAPI }}"
+
+      - name: Trigger Render Deploy (MvcApp)
+        if: ${{ secrets.RENDER_DEPLOY_HOOK_MVCAPP != '' }}
+        run: curl -fsS -X POST "${{ secrets.RENDER_DEPLOY_HOOK_MVCAPP }}"
+
+      - name: Trigger Render Deploy (CustomerApp)
+        if: ${{ secrets.RENDER_DEPLOY_HOOK_CUSTOMERAPP != '' }}
+        run: curl -fsS -X POST "${{ secrets.RENDER_DEPLOY_HOOK_CUSTOMERAPP }}"

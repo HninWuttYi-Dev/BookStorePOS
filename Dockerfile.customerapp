@@ -1,0 +1,17 @@
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+
+COPY BookStorePOS.CustomerApp/BookStorePOS.CustomerApp.csproj BookStorePOS.CustomerApp/
+COPY BookStorePOS.Shared/BookStorePOS.Shared.csproj BookStorePOS.Shared/
+RUN dotnet restore BookStorePOS.CustomerApp/BookStorePOS.CustomerApp.csproj
+
+COPY . .
+WORKDIR /src/BookStorePOS.CustomerApp
+RUN dotnet publish -c Release -o /app/publish --no-restore
+
+FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
+WORKDIR /app
+COPY --from=build /app/publish .
+ENV ASPNETCORE_HTTP_PORTS=8080
+EXPOSE 8080
+ENTRYPOINT ["dotnet", "BookStorePOS.CustomerApp.dll"]
