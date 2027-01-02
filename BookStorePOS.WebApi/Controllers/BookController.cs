@@ -6,6 +6,8 @@ using BookStorePOS.Domain.Features.Book;
 using BookStorePOS.Shared.Models.Book;
 using BookStorePOS.Shared.Models.Common;
 using BookStorePOS.WebApi.Filters;
+using BookStorePOS.WebApi.Hubs;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Logging;
 
 namespace BookStorePOS.WebApi.Controllers;
@@ -17,12 +19,34 @@ public class BookController : BaseController
     private readonly IBookService _bookService;
     private readonly ILogger<BookController> _logger;
     private readonly IFileStorageService _fileStorageService;
+    private readonly IHubContext<NotificationHub> _hubContext;
 
-    public BookController(IBookService bookService, ILogger<BookController> logger, IFileStorageService fileStorageService)
+    public BookController(
+        IBookService bookService,
+        ILogger<BookController> logger,
+        IFileStorageService fileStorageService,
+        IHubContext<NotificationHub> hubContext)
     {
         _bookService = bookService;
         _logger = logger;
         _fileStorageService = fileStorageService;
+        _hubContext = hubContext;
+    }
+
+    private async Task BroadcastCatalogUpdatedAsync(string type, int bookId)
+    {
+        try
+        {
+            await _hubContext.Clients.Group("Customers").SendAsync("CatalogUpdated", new
+            {
+                type,
+                bookId
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "BroadcastCatalogUpdatedAsync failed for {Type} {BookId}", type, bookId);
+        }
     }
 
     [HttpGet]
@@ -145,6 +169,10 @@ public class BookController : BaseController
             }
 
             var response = await _bookService.CreateBookAsync(requestModel);
+            if (response.IsSuccess && response.Data != null)
+            {
+                await BroadcastCatalogUpdatedAsync("BookCreated", response.Data.BookId);
+            }
             return ExecuteResult(response);
         }
         catch (Exception ex)

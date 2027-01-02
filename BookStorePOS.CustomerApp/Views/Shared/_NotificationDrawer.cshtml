@@ -166,6 +166,12 @@
 
                 conn.on('ReceiveNotification', onNotify);
                 conn.on('ReceiveOrderNotification', onNotify);
+                conn.on('CatalogUpdated', function () {
+                    const path = window.location.pathname.toLowerCase();
+                    if (path === '/' || path.startsWith('/books')) {
+                        window.location.reload();
+                    }
+                });
                 conn.start()
                     .then(function () {
                         conn.invoke('JoinCustomerGroup').catch(function () { });
